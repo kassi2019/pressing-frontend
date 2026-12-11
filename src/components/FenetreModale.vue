@@ -1,0 +1,51 @@
+<!--
+  Fenêtre modale réutilisable.
+  <FenetreModale v-if="ouverte" titre="Nouvelle agence" @fermer="ouverte = false">
+    ... contenu ...
+    <template #actions> <button class="btn">Enregistrer</button> </template>
+  </FenetreModale>
+  Échap ou clic hors de la fenêtre = fermer.
+-->
+<script setup>
+import { onBeforeUnmount, onMounted } from 'vue'
+import Icone from './Icone.vue'
+
+defineProps({
+  titre: { type: String, required: true },
+  large: { type: Boolean, default: false },
+})
+const emit = defineEmits(['fermer'])
+
+const surTouche = (e) => { if (e.key === 'Escape') emit('fermer') }
+onMounted(() => document.addEventListener('keydown', surTouche))
+onBeforeUnmount(() => document.removeEventListener('keydown', surTouche))
+</script>
+
+<template>
+  <div class="fond" @mousedown.self="emit('fermer')">
+    <div class="fenetre" :class="{ large }" role="dialog" aria-modal="true" :aria-label="titre">
+      <header>
+        <h2>{{ titre }}</h2>
+        <button class="btn-icone" type="button" title="Fermer" @click="emit('fermer')"><Icone nom="fermer" /></button>
+      </header>
+      <div class="contenu"><slot /></div>
+      <footer v-if="$slots.actions"><slot name="actions" /></footer>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.fond {
+  position: fixed; inset: 0; z-index: 50; background: rgb(15 23 42 / 0.45);
+  display: flex; align-items: flex-start; justify-content: center; padding: 5vh 1rem; overflow-y: auto;
+}
+.fenetre {
+  background: var(--surface); border-radius: var(--rayon-l); width: 100%; max-width: 560px;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25); display: flex; flex-direction: column;
+}
+.fenetre.large { max-width: 820px; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--bordure); }
+header h2 { margin: 0; font-size: 1.15rem; }
+.contenu { padding: 1.25rem; }
+footer { display: flex; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.25rem; border-top: 1px solid var(--bordure); flex-wrap: wrap; }
+</style>

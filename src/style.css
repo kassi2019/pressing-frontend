@@ -1,0 +1,112 @@
+/* =============================================================================
+   STYLES COMMUNS — PRESSING SMART CI
+   Interface responsive (ordinateur, tablette, smartphone) avec des boutons
+   suffisamment grands pour le tactile (cahier §7).
+   ============================================================================= */
+:root {
+  --primaire: #0b5c8a;
+  --primaire-fonce: #084669;
+  --primaire-clair: #e6f1f8;
+  --accent: #14a39a;
+  --fond: #f3f6f9;
+  --surface: #ffffff;
+  --texte: #1f2937;
+  --texte-doux: #64748b;
+  --bordure: #dde4eb;
+  --succes: #15803d;
+  --succes-clair: #dcfce7;
+  --danger: #c2410c;
+  --danger-clair: #ffedd5;
+  --alerte: #b45309;
+  --alerte-clair: #fef3c7;
+  --rayon: 8px;
+  --rayon-l: 12px;
+  --ombre: 0 1px 3px rgb(15 23 42 / 0.08);
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 15px;
+  color: var(--texte);
+  background: var(--fond);
+  -webkit-font-smoothing: antialiased;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+h1, h2, h3 { line-height: 1.25; }
+a { color: var(--primaire); }
+
+/* --- Boutons (44 px minimum de hauteur pour le tactile) --- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  min-height: 44px; padding: 0.55rem 1.1rem; border-radius: var(--rayon);
+  border: 1px solid transparent; background: var(--primaire); color: #fff;
+  font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn:hover { background: var(--primaire-fonce); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn.secondaire { background: var(--surface); color: var(--texte); border-color: var(--bordure); }
+.btn.secondaire:hover { background: var(--fond); }
+.btn.danger { background: var(--danger); }
+.btn.succes { background: var(--succes); }
+.btn.petit { min-height: 36px; padding: 0.35rem 0.75rem; font-size: 0.9rem; }
+.btn.bloc { width: 100%; }
+.btn-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  border: none; background: transparent; border-radius: var(--rayon); color: var(--texte-doux); cursor: pointer;
+}
+.btn-icone:hover { background: var(--fond); color: var(--texte); }
+
+/* --- Formulaires --- */
+input, select, textarea {
+  font: inherit; color: inherit; min-height: 44px; padding: 0.55rem 0.75rem;
+  border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--surface); width: 100%;
+}
+textarea { min-height: 80px; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--primaire); outline-offset: -1px; border-color: var(--primaire); }
+input[type='checkbox'] { width: 20px; min-height: 20px; height: 20px; flex-shrink: 0; accent-color: var(--primaire); }
+label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; }
+.champ { margin-bottom: 1rem; }
+.champ .aide { font-size: 0.82rem; color: var(--texte-doux); margin-top: 0.25rem; }
+.grille-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.grille-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; }
+.case { display: flex; align-items: center; gap: 0.6rem; font-weight: 500; cursor: pointer; margin-bottom: 0.5rem; }
+.erreur-formulaire { background: var(--danger-clair); color: var(--danger); padding: 0.75rem 1rem; border-radius: var(--rayon); margin-bottom: 1rem; font-weight: 500; }
+
+/* --- Cartes et page --- */
+.page-entete { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.page-entete h1 { margin: 0; font-size: 1.5rem; }
+.page-entete p { margin: 0.25rem 0 0; color: var(--texte-doux); }
+.carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon-l); box-shadow: var(--ombre); padding: 1.25rem; }
+.carte + .carte { margin-top: 1rem; }
+.carte h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+.vide { text-align: center; color: var(--texte-doux); padding: 2rem 1rem; }
+
+/* --- Tableaux (défilement horizontal sur petit écran) --- */
+.tableau-conteneur { overflow-x: auto; border: 1px solid var(--bordure); border-radius: var(--rayon-l); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid var(--bordure); vertical-align: middle; }
+th { background: #f8fafc; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--texte-doux); white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr.inactif td { color: var(--texte-doux); }
+td.actions { text-align: right; white-space: nowrap; }
+.doux { color: var(--texte-doux); font-size: 0.88rem; }
+.mono { font-family: Consolas, 'Courier New', monospace; font-weight: 600; letter-spacing: 0.02em; }
+
+/* --- Badges de statut --- */
+.badge { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--fond); color: var(--texte-doux); white-space: nowrap; }
+.badge.vert { background: var(--succes-clair); color: var(--succes); }
+.badge.orange { background: var(--alerte-clair); color: var(--alerte); }
+.badge.rouge { background: var(--danger-clair); color: var(--danger); }
+.badge.bleu { background: var(--primaire-clair); color: var(--primaire); }
+.badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+/* --- Petits écrans --- */
+@media (max-width: 720px) {
+  .grille-2, .grille-3 { grid-template-columns: 1fr; }
+  .page-entete h1 { font-size: 1.25rem; }
+  th, td { padding: 0.6rem 0.75rem; }
+}
+
+/* Notifications (notification-js) : police de l'application, jamais imprimées */
+.notification { font-family: inherit; box-shadow: 0 10px 28px rgb(0 0 0 / 0.22) !important; }
+.notification-message { font-weight: 500; letter-spacing: 0.01em; }
+@media print { .notification { display: none !important; } }

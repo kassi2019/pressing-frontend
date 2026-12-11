@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" fill="none">
+  <!-- Illustration de la page de connexion : portant de vêtements avec étiquettes QR -->
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8f3fa"/>
+      <stop offset="1" stop-color="#d6efec"/>
+    </linearGradient>
+    <linearGradient id="chemise" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e9eef3"/>
+    </linearGradient>
+    <linearGradient id="veste" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f7fb0"/>
+      <stop offset="1" stop-color="#0b5c8a"/>
+    </linearGradient>
+    <linearGradient id="robe" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5fd3c6"/>
+      <stop offset="1" stop-color="#14a39a"/>
+    </linearGradient>
+    <filter id="ombre" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0b5c8a" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="600" height="600" rx="40" fill="url(#fond)"/>
+
+  <!-- Bulles de savon -->
+  <g fill="#ffffff" opacity="0.75">
+    <circle cx="92" cy="110" r="26"/>
+    <circle cx="140" cy="70" r="12"/>
+    <circle cx="510" cy="140" r="32"/>
+    <circle cx="470" cy="92" r="14"/>
+    <circle cx="530" cy="470" r="18"/>
+    <circle cx="70" cy="470" r="14"/>
+  </g>
+  <g stroke="#ffffff" stroke-width="3" opacity="0.9">
+    <path d="M80 100a14 14 0 0 1 14-12"/>
+    <path d="M496 128a18 18 0 0 1 18-16"/>
+  </g>
+
+  <!-- Portant -->
+  <g filter="url(#ombre)">
+    <rect x="110" y="150" width="380" height="12" rx="6" fill="#5b6b7c"/>
+    <rect x="124" y="160" width="10" height="330" rx="5" fill="#6b7c8d"/>
+    <rect x="466" y="160" width="10" height="330" rx="5" fill="#6b7c8d"/>
+    <rect x="96" y="486" width="66" height="12" rx="6" fill="#5b6b7c"/>
+    <rect x="438" y="486" width="66" height="12" rx="6" fill="#5b6b7c"/>
+  </g>
+
+  <!-- Chemise blanche -->
+  <g filter="url(#ombre)">
+    <path d="M200 150v14" stroke="#5b6b7c" stroke-width="4" stroke-linecap="round"/>
+    <path d="M200 164l-34 22h68z" stroke="#5b6b7c" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M166 188l-28 26 18 30 14-10v130h72V234l14 10 18-30-28-26-22-6-14 16-14-16z" fill="url(#chemise)" stroke="#c7d2dc" stroke-width="2"/>
+    <path d="M200 198v170" stroke="#c7d2dc" stroke-width="2"/>
+    <g fill="#9fb0c0"><circle cx="200" cy="230" r="3"/><circle cx="200" cy="262" r="3"/><circle cx="200" cy="294" r="3"/><circle cx="200" cy="326" r="3"/></g>
+  </g>
+
+  <!-- Veste bleue -->
+  <g filter="url(#ombre)">
+    <path d="M300 150v14" stroke="#5b6b7c" stroke-width="4" stroke-linecap="round"/>
+    <path d="M300 164l-38 24h76z" stroke="#5b6b7c" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M262 190l-30 22 12 170h44l12-120 12 120h44l12-170-30-22-24-4-14 40-14-40z" fill="url(#veste)"/>
+    <path d="M286 186l14 40 14-40" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" opacity="0.8"/>
+    <rect x="268" y="290" width="22" height="6" rx="3" fill="#ffffff" opacity="0.35"/>
+    <rect x="310" y="290" width="22" height="6" rx="3" fill="#ffffff" opacity="0.35"/>
+  </g>
+
+  <!-- Robe turquoise -->
+  <g filter="url(#ombre)">
+    <path d="M400 150v14" stroke="#5b6b7c" stroke-width="4" stroke-linecap="round"/>
+    <path d="M400 164l-30 22h60z" stroke="#5b6b7c" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M378 188l-8 50 12 14-34 128h104l-34-128 12-14-8-50-22 12z" fill="url(#robe)"/>
+    <path d="M374 252h52" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+  </g>
+
+  <!-- Étiquettes QR accrochées -->
+  <g filter="url(#ombre)">
+    <path d="M232 338l16 22" stroke="#94a3b8" stroke-width="2"/>
+    <rect x="236" y="356" width="46" height="56" rx="8" fill="#ffffff"/>
+    <g fill="#0f2a3d">
+      <rect x="243" y="364" width="12" height="12" rx="2"/><rect x="263" y="364" width="12" height="12" rx="2"/>
+      <rect x="243" y="384" width="12" height="12" rx="2"/><rect x="263" y="384" width="5" height="5"/>
+      <rect x="270" y="391" width="5" height="5"/><rect x="263" y="391" width="5" height="5" opacity="0.5"/>
+    </g>
+    <rect x="243" y="401" width="32" height="4" rx="2" fill="#14a39a"/>
+  </g>
+  <g filter="url(#ombre)">
+    <path d="M424 360l16 20" stroke="#94a3b8" stroke-width="2"/>
+    <rect x="428" y="376" width="46" height="56" rx="8" fill="#ffffff"/>
+    <g fill="#0f2a3d">
+      <rect x="435" y="384" width="12" height="12" rx="2"/><rect x="455" y="384" width="12" height="12" rx="2"/>
+      <rect x="435" y="404" width="12" height="12" rx="2"/><rect x="455" y="404" width="5" height="5"/>
+      <rect x="462" y="411" width="5" height="5"/>
+    </g>
+    <rect x="435" y="421" width="32" height="4" rx="2" fill="#0b5c8a"/>
+  </g>
+
+  <!-- Ticket 80 mm -->
+  <g filter="url(#ombre)" transform="rotate(-6 150 470)">
+    <path d="M96 420h104v118l-9-6-9 6-9-6-9 6-9-6-9 6-9-6-9 6-9-6-9 6-9-6-5 3z" fill="#ffffff"/>
+    <rect x="108" y="434" width="80" height="6" rx="3" fill="#0b5c8a"/>
+    <rect x="108" y="450" width="60" height="4" rx="2" fill="#cbd5e1"/>
+    <rect x="108" y="462" width="70" height="4" rx="2" fill="#cbd5e1"/>
+    <rect x="108" y="474" width="50" height="4" rx="2" fill="#cbd5e1"/>
+    <rect x="108" y="492" width="80" height="5" rx="2.5" fill="#14a39a"/>
+  </g>
+
+  <!-- Badge « coche » -->
+  <g filter="url(#ombre)">
+    <circle cx="500" cy="250" r="30" fill="#ffffff"/>
+    <path d="M486 250l10 10 18-20" stroke="#15803d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
