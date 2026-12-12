@@ -55,6 +55,10 @@ export const MENU = [
         permissions: ['parametres.gerer'], composant: () => import('@/modules/settings/Agences.vue') },
       { nom: 'utilisateurs', chemin: '/parametres/utilisateurs', libelle: 'Utilisateurs', icone: 'utilisateurs', ecran: 'E14',
         permissions: ['utilisateurs.gerer'], composant: () => import('@/modules/settings/Utilisateurs.vue') },
+      // Réglage propre au PC (agent d'impression) : ouvert à tous ceux qui impriment
+      { nom: 'imprimante-poste', chemin: '/parametres/imprimante', libelle: 'Imprimante de ce poste', icone: 'imprimante', ecran: 'E14',
+        permissions: ['commandes.creer', 'caisse.encaisser', 'retraits.confirmer', 'parametres.gerer'],
+        composant: () => import('@/modules/settings/ImprimantePoste.vue') },
     ],
   },
   {

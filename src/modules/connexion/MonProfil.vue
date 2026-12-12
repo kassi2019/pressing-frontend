@@ -73,7 +73,8 @@ async function changer() {
     <form class="carte" @submit.prevent="changer">
       <h2>Changer mon mot de passe</h2>
       <div v-if="obligatoire" class="avertissement">
-        Votre mot de passe est provisoire : choisissez votre propre mot de passe pour continuer.
+        Votre mot de passe est provisoire. Saisissez-le dans « Mot de passe actuel » (celui avec lequel
+        vous venez de vous connecter), puis choisissez le vôtre : le menu se débloque ensuite.
       </div>
       <div v-if="erreur" class="erreur-formulaire" role="alert">{{ erreur }}</div>
       <div class="champ">

@@ -10,8 +10,10 @@
      qu'après confirmation (§12.3). En cas d'échec, on relance sans créer de
      nouvelle vente.
   Ticket : imprimante thermique 80 mm. Étiquettes : 50 × 30 mm, une par vêtement.
-  Une impression directe (sans fenêtre) demandera un petit agent d'impression
-  local sur le poste (prévu par le cahier) : la mise en page restera la même.
+  Ticket et reçus : si l'AGENT D'IMPRESSION est installé sur le PC (Paramètres >
+  Imprimante de ce poste), ils partent directement en ESC/POS, sans fenêtre
+  (comme l'application de la pharmacie : rapide et net). Sinon, fenêtre
+  d'impression du navigateur. Les étiquettes passent toujours par le navigateur.
   =============================================================================
 -->
 <script setup>
@@ -22,6 +24,9 @@ import QRCode from 'qrcode'
 import { apiCommandes } from '@/api'
 import { messageErreur } from '@/api/http'
 import { date, dateHeure, LIBELLES_MOYEN, montant, urlQr } from '@/utils/format'
+import { etatAgent, imprimanteEnregistree, imprimerOctets, IMPRIMANTE_NON_ENREGISTREE } from '@/utils/agentImpression'
+import { versEscPos } from '@/utils/escpos'
+import { colonnesPapier, lignesDocument } from '@/utils/ticketsPressing'
 import Icone from '@/components/Icone.vue'
 
 const route = useRoute()
@@ -45,12 +50,25 @@ const impression = ref(null)
 const commande = ref(null)
 const images = ref({}) // jeton → image du QR
 const enCours = ref(false)
+const parAgent = ref(false) // dernier envoi fait par l'agent d'impression (pas de fenêtre)
 
 // --- Format de page (thermique 80 mm ou étiquette 50 × 30 mm) ---
 const stylePage = document.createElement('style')
 stylePage.textContent = estEtiquettes
   ? '@page { size: 50mm 30mm; margin: 0; }'
-  : '@page { size: 80mm auto; margin: 0; }'
+  : '@page { size: 80mm 200mm; margin: 0; }'
+const ticket = ref(null)
+
+/**
+ * Hauteur de page = hauteur réelle du ticket. Chrome ne gère pas « size: 80mm auto » :
+ * il prend alors la hauteur de papier du pilote (jusqu'à plusieurs mètres sur les
+ * pilotes POS-80), que Windows transforme en une énorme image : impression très lente.
+ */
+function ajusterHauteurPage() {
+  if (estEtiquettes || !ticket.value) return
+  const mm = Math.ceil((ticket.value.getBoundingClientRect().height * 25.4) / 96) + 4
+  stylePage.textContent = `@page { size: 80mm ${mm}mm; margin: 0; }`
+}
 onMounted(() => document.head.appendChild(stylePage))
 onBeforeUnmount(() => {
   stylePage.remove()
@@ -61,14 +79,36 @@ async function lancer() {
   etat.value = 'chargement'
   erreur.value = ''
   try {
+    // Agent d'impression sur ce PC ? (réponse immédiate s'il est absent)
+    const agent = estEtiquettes ? null : await etatAgent()
+    if (agent && !imprimanteEnregistree(agent.configuration)) throw new Error(IMPRIMANTE_NON_ENREGISTREE)
+
     const r = await apiCommandes.demanderImpression(id, typeDocument, reference)
     impression.value = r.impression
     commande.value = r.commande
+
+    if (agent) {
+      parAgent.value = true
+      try {
+        const c = agent.configuration
+        await imprimerOctets(versEscPos(lignesDocument(typeDocument, r, reference, colonnesPapier(c.largeur)), c))
+      } catch (e) {
+        // Rien n'est sorti : la demande est notée ÉCHEC, « Réessayer » relance
+        apiCommandes.resultatImpression(r.impression.id, 'ECHEC').catch(() => {})
+        throw e
+      }
+      etat.value = 'confirmation'
+      return
+    }
+    parAgent.value = false
     const jetons = estTicket ? [r.commande.jeton] : estEtiquettes ? r.commande.vetements.filter((v) => v.statut !== 'CANCELLED').map((v) => v.jeton) : []
     const liste = await Promise.all(jetons.filter(Boolean).map(async (j) => [j, await QRCode.toDataURL(urlQr(j), { margin: 0, width: 300, errorCorrectionLevel: 'M' })]))
     images.value = Object.fromEntries(liste)
     etat.value = 'apercu'
     await nextTick()
+    // Le QR (image) doit être affiché pour que la hauteur mesurée soit la bonne
+    await Promise.all([...document.querySelectorAll('.ticket img')].map((i) => i.decode?.().catch(() => {})))
+    ajusterHauteurPage()
     window.addEventListener('afterprint', apresImpression, { once: true })
     window.print()
   } catch (e) {
@@ -157,7 +197,10 @@ const allerA = (destination) => router.push(destination)
     <div v-if="etat === 'chargement'" class="message no-print">Préparation de l'impression…</div>
     <div v-else-if="etat === 'erreur'" class="message no-print">
       <div class="erreur-formulaire">{{ erreur }}</div>
-      <button class="btn" type="button" @click="lancer">Réessayer</button>
+      <div class="boutons">
+        <button class="btn" type="button" @click="lancer">Réessayer</button>
+        <button class="btn secondaire" type="button" @click="allerA({ name: 'imprimante-poste' })"><Icone nom="imprimante" /> Imprimante de ce poste</button>
+      </div>
     </div>
 
     <!-- Confirmation après la fenêtre d'impression -->
@@ -185,7 +228,7 @@ const allerA = (destination) => router.push(destination)
     </div>
 
     <!-- ===================== TICKET 80 mm ===================== -->
-    <article v-if="commande && estTicket && etat !== 'chargement'" class="ticket">
+    <article v-if="commande && estTicket && etat !== 'chargement'" ref="ticket" class="ticket">
       <header>
         <img v-if="commande.pressing.logoUrl" :src="commande.pressing.logoUrl" alt="" class="logo" />
         <h1>{{ commande.pressing.nom }}</h1>
@@ -236,7 +279,7 @@ const allerA = (destination) => router.push(destination)
     </article>
 
     <!-- ===================== REÇUS 80 mm (paiement, retrait) ===================== -->
-    <article v-if="commande && (paiement || retrait) && etat !== 'chargement'" class="ticket">
+    <article v-if="commande && (paiement || retrait) && etat !== 'chargement'" ref="ticket" class="ticket">
       <header>
         <img v-if="commande.pressing.logoUrl" :src="commande.pressing.logoUrl" alt="" class="logo" />
         <h1>{{ commande.pressing.nom }}</h1>

@@ -32,6 +32,16 @@ const libelleRole = computed(() => utilisateur.value?.estAdminPlateforme
   ? 'Administrateur plateforme'
   : (utilisateur.value?.roles || []).map((r) => r.libelle).join(', '))
 
+/** Mot de passe provisoire : le menu reste visible mais verrouillé jusqu'au changement */
+const provisoire = computed(() => !!utilisateur.value?.doitChangerMdp)
+function menuVerrouille() {
+  store.dispatch('notifications/afficher', {
+    type: 'avertissement',
+    texte: 'Choisissez d’abord votre nouveau mot de passe (formulaire « Changer mon mot de passe ») : le menu se débloque ensuite.',
+  })
+  if (route.name !== 'profil') router.push({ name: 'profil', query: { obligatoire: '1' } })
+}
+
 const sections = computed(() =>
   MENU.map((s) => ({ ...s, entrees: s.entrees.filter((e) => store.getters['auth/aUneDesPermissions'](e.permissions)) }))
     .filter((s) => s.entrees.length > 0),
@@ -55,7 +65,7 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
   <div class="application" :class="{ 'menu-ouvert': menuOuvert }">
     <aside class="lateral">
       <div class="marque">
-        <img src="/favicon.svg" alt="" width="36" height="36" />
+        <img src="/marque/icone-192.png" alt="" width="40" height="40" />
         <div>
           <strong>PRESSING SMART CI</strong>
           <span>{{ pressing ? pressing.nom : 'Administration' }}</span>
@@ -64,11 +74,18 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
       <nav>
         <div v-for="s in sections" :key="s.section" class="section">
           <p class="titre-section">{{ s.section }}</p>
-          <router-link v-for="e in s.entrees" :key="e.nom" :to="{ name: e.nom }" class="lien">
-            <Icone :nom="e.icone" />
-            <span>{{ e.libelle }}</span>
-            <small v-if="e.aVenir" class="bientot">bientôt</small>
-          </router-link>
+          <template v-for="e in s.entrees" :key="e.nom">
+            <button v-if="provisoire" type="button" class="lien verrouille" title="Changez d'abord votre mot de passe" @click="menuVerrouille">
+              <Icone :nom="e.icone" />
+              <span>{{ e.libelle }}</span>
+              <Icone nom="cle" class="cadenas" />
+            </button>
+            <router-link v-else :to="{ name: e.nom }" class="lien">
+              <Icone :nom="e.icone" />
+              <span>{{ e.libelle }}</span>
+              <small v-if="e.aVenir" class="bientot">bientôt</small>
+            </router-link>
+          </template>
         </div>
       </nav>
     </aside>
@@ -114,6 +131,7 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
   position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column;
 }
 .marque { display: flex; align-items: center; gap: 0.75rem; padding: 1.1rem 1rem; border-bottom: 1px solid rgb(255 255 255 / 0.08); }
+.marque img { border-radius: 10px; flex-shrink: 0; }
 .marque strong { display: block; color: #fff; font-size: 0.92rem; letter-spacing: 0.02em; }
 .marque span { display: block; font-size: 0.8rem; color: #94a3b8; }
 nav { padding: 0.5rem 0.6rem 1.5rem; }
@@ -124,6 +142,8 @@ nav { padding: 0.5rem 0.6rem 1.5rem; }
 }
 .lien:hover { background: rgb(255 255 255 / 0.06); color: #fff; }
 .lien.router-link-active { background: var(--primaire); color: #fff; }
+.lien.verrouille { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; opacity: 0.55; }
+.lien.verrouille .cadenas { margin-left: auto; width: 15px; height: 15px; }
 .bientot { margin-left: auto; font-size: 0.68rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: rgb(255 255 255 / 0.1); color: #94a3b8; }
 
 .principal { flex: 1; min-width: 0; display: flex; flex-direction: column; }

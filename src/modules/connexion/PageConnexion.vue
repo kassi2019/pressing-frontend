@@ -2,8 +2,8 @@
   =============================================================================
   E01 — CONNEXION (par matricule)
   =============================================================================
-  Page en deux parties : illustration à gauche, formulaire à droite
-  (sur smartphone, l'illustration est masquée). Style doux, coins arrondis
+  Page en deux parties : logo de la marque à gauche, formulaire à droite
+  (sur smartphone, la partie gauche est masquée et le logo passe au-dessus du formulaire). Style doux, coins arrondis
   et ombres légères.
 
   Matricule + mot de passe (afficher / masquer), message d'erreur explicite
@@ -18,7 +18,6 @@ import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
 import { messageErreur } from '@/api/http'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import illustration from '@/assets/illustration-connexion.svg'
 
 const store = useStore()
 const route = useRoute()
@@ -49,9 +48,9 @@ async function seConnecter() {
 <template>
   <div class="ecran">
     <div class="cadre">
-      <!-- Partie gauche : illustration -->
+      <!-- Partie gauche : logo de la marque -->
       <section class="cote-image">
-        <img :src="illustration" alt="Portant de vêtements avec étiquettes QR Code" />
+        <img src="/marque/logo.png" alt="PRESSING SMART CI — Propreté, Élégance, Confiance" width="640" height="503" />
         <div class="legende">
           <h2>Chaque vêtement, suivi de bout en bout</h2>
           <p>QR Code par commande et par vêtement, suivi de production par scan, caisse et tickets 80 mm.</p>
@@ -60,11 +59,7 @@ async function seConnecter() {
       <!-- Partie droite : formulaire -->
       <section class="cote-formulaire">
         <div class="marque">
-          <img src="/favicon.svg" alt="" width="44" height="44" />
-          <div>
-            <strong>PRESSING SMART CI</strong>
-            <span>Gestion intelligente des pressings</span>
-          </div>
+          <img src="/marque/logo.png" alt="PRESSING SMART CI — Propreté, Élégance, Confiance" width="210" height="165" />
         </div>
 
         <form @submit.prevent="seConnecter">
@@ -115,11 +110,10 @@ async function seConnecter() {
 
 /* --- Droite : formulaire --- */
 .cote-formulaire { display: flex; flex-direction: column; padding: 2.5rem clamp(1.5rem, 4vw, 3.5rem); }
-.marque { display: flex; align-items: center; gap: 0.75rem; }
-.marque img { border-radius: 12px; box-shadow: 0 6px 14px rgb(11 92 138 / 0.25); }
-.marque strong { display: block; letter-spacing: 0.03em; font-size: 0.95rem; }
-.marque span { display: block; font-size: 0.8rem; color: var(--texte-doux); }
-form { margin: auto 0; padding: 2rem 0; width: 100%; max-width: 380px; }
+/* Logo à droite seulement sur petit écran (à gauche sinon) */
+.marque { display: none; justify-content: center; }
+.marque img { width: 210px; height: auto; }
+form { margin: auto; padding: 2rem 0; width: 100%; max-width: 380px; }
 h1 { margin: 0; font-size: 1.85rem; }
 .sous-titre { color: var(--texte-doux); margin: 0.5rem 0 1.75rem; line-height: 1.5; }
 .champ input, .champ :deep(input) {
@@ -142,14 +136,15 @@ h1 { margin: 0; font-size: 1.85rem; }
 .lien-oubli { display: block; margin: 1rem auto 0; background: none; border: none; color: var(--primaire); font: inherit; font-weight: 500; cursor: pointer; min-height: 40px; }
 .lien-oubli:hover { text-decoration: underline; }
 .aide-oubli { font-size: 0.88rem; color: var(--texte-doux); background: #f5f8fb; padding: 0.85rem 1rem; border-radius: 12px; margin: 0.5rem 0 0; line-height: 1.5; }
-.pied { font-size: 0.8rem; color: #94a3b8; margin: 0; }
+.pied { font-size: 0.8rem; color: #94a3b8; margin: 0; text-align: center; }
 
-/* --- Gauche : illustration --- */
+/* --- Gauche : logo de la marque --- */
 .cote-image {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem;
-  padding: 2.5rem; background: linear-gradient(160deg, #eaf4fa 0%, #dff3f0 100%);
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rem;
+  padding: 2.5rem; background: radial-gradient(circle at 25% 15%, #e8f0ff 0, transparent 55%),
+                               radial-gradient(circle at 80% 90%, #fff1e2 0, transparent 50%), #f6f9ff;
 }
-.cote-image img { width: 100%; max-width: 430px; height: auto; filter: drop-shadow(0 24px 32px rgb(11 92 138 / 0.18)); }
+.cote-image img { width: 100%; max-width: 420px; height: auto; filter: drop-shadow(0 18px 28px rgb(0 56 136 / 0.14)); }
 .legende {
   text-align: center; max-width: 400px; background: rgb(255 255 255 / 0.75); backdrop-filter: blur(6px);
   padding: 1.1rem 1.4rem; border-radius: 18px; box-shadow: 0 10px 30px -12px rgb(15 42 61 / 0.2);
@@ -161,6 +156,7 @@ h1 { margin: 0; font-size: 1.85rem; }
 @media (max-width: 880px) {
   .cadre { grid-template-columns: 1fr; min-height: 0; max-width: 480px; }
   .cote-image { display: none; }
+  .marque { display: flex; }
   form { max-width: none; }
 }
 </style>
