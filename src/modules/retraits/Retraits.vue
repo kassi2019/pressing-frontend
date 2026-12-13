@@ -11,6 +11,8 @@
      crédit (responsable, avec motif).
   4. Personne qui récupère si ce n'est pas le client ; confirmation, puis
      reçu de retrait.
+  Circuit SIMPLE (pas d'atelier) : tout vêtement non remis peut être remis,
+  la liste par défaut montre toutes les commandes en cours.
   =============================================================================
 -->
 <script setup>
@@ -31,6 +33,9 @@ const route = useRoute()
 const router = useRouter()
 const peut = (code) => store.getters['auth/aLaPermission'](code)
 const agenceId = computed(() => store.state.auth.agenceId)
+/** Circuit simple : remise possible dès le dépôt ; complet : vêtements prêts uniquement */
+const simple = computed(() => store.getters['auth/circuitSimple'])
+const remettable = (v) => (simple.value ? !['DELIVERED', 'CANCELLED'].includes(v.statut) : v.statut === 'READY')
 
 // --- Recherche ---
 const recherche = ref('')
@@ -43,7 +48,7 @@ async function chercher() {
     const texte = recherche.value.trim()
     const filtres = { agenceId: agenceId.value || undefined }
     if (texte) filtres.recherche = texte
-    else filtres.statut = 'A_RETIRER'
+    else filtres.statut = simple.value ? 'EN_COURS' : 'A_RETIRER'
     resultats.value = (await apiCommandes.rechercher(filtres)).elements
   } catch (e) {
     store.dispatch('notifications/erreur', messageErreur(e))
@@ -92,7 +97,7 @@ async function chargerCommande(id) {
   try {
     const c = await apiCommandes.detail(id)
     commande.value = c
-    choisis.value = c.vetements.filter((v) => v.statut === 'READY').map((v) => v.id)
+    choisis.value = c.vetements.filter(remettable).map((v) => v.id)
     retireePar.value = ''
     credit.value = false
     motifCredit.value = ''
@@ -106,7 +111,7 @@ async function chargerCommande(id) {
 watch(() => route.params.id, (id) => chargerCommande(id ? Number(id) : null), { immediate: true })
 
 const c = computed(() => commande.value)
-const prets = computed(() => c.value?.vetements.filter((v) => v.statut === 'READY') || [])
+const prets = computed(() => c.value?.vetements.filter(remettable) || [])
 const restants = computed(() => (c.value?.vetements || []).filter((v) => !choisis.value.includes(v.id) && !['DELIVERED', 'CANCELLED'].includes(v.statut)))
 const partiel = computed(() => choisis.value.length > 0 && restants.value.length > 0)
 const partielInterdit = computed(() => partiel.value && c.value?.pressing.retraitPartielAutorise === false)
@@ -159,7 +164,7 @@ async function confirmerRetrait() {
     commande.value = data.commande
     const monnaie = donnees.paiement?.montantRecu ? donnees.paiement.montantRecu - donnees.paiement.montant : 0
     termine.value = { retraitId: data.retraitId, nb: donnees.vetementIds.length, monnaie }
-    choisis.value = data.commande.vetements.filter((v) => v.statut === 'READY').map((v) => v.id)
+    choisis.value = data.commande.vetements.filter(remettable).map((v) => v.id)
     store.dispatch('notifications/succes', message)
     chercher()
   } catch (e) {
@@ -179,7 +184,7 @@ onMounted(chercher)
   <div class="page-entete">
     <div>
       <h1>Retraits</h1>
-      <p>Remettre les vêtements prêts au client.</p>
+      <p>{{ simple ? 'Remettre les vêtements au client.' : 'Remettre les vêtements prêts au client.' }}</p>
     </div>
   </div>
 
@@ -189,9 +194,9 @@ onMounted(chercher)
       <label for="recherche-retrait">Rechercher une commande</label>
       <input id="recherche-retrait" v-model="recherche" type="search" autocomplete="off"
              placeholder="N° de commande, téléphone, nom ou scan du QR" @keydown.enter.prevent="valider" />
-      <h2 class="titre-liste">{{ recherche.trim() ? 'Résultats de la recherche' : 'Commandes avec des vêtements prêts' }}</h2>
+      <h2 class="titre-liste">{{ recherche.trim() ? 'Résultats de la recherche' : simple ? 'Commandes en attente de retrait' : 'Commandes avec des vêtements prêts' }}</h2>
       <p v-if="chargement && !resultats.length" class="doux">Recherche…</p>
-      <p v-else-if="!resultats.length" class="vide">{{ recherche.trim() ? 'Aucune commande trouvée.' : 'Aucun vêtement prêt pour le moment.' }}</p>
+      <p v-else-if="!resultats.length" class="vide">{{ recherche.trim() ? 'Aucune commande trouvée.' : simple ? 'Aucune commande en attente.' : 'Aucun vêtement prêt pour le moment.' }}</p>
       <ul v-else class="liste-commandes">
         <li v-for="r in resultats" :key="r.id">
           <button type="button" :class="{ choisie: c?.id === r.id }" @click="ouvrir(r.id)">
@@ -201,7 +206,8 @@ onMounted(chercher)
             </span>
             <span>{{ r.client.nomComplet }} <span class="doux">· {{ telephone(r.client.telephone) }}</span></span>
             <span class="ligne3">
-              <span class="doux">{{ r.vetementsPrets }} / {{ r._count.vetements }} prêt(s)</span>
+              <span v-if="simple" class="doux">{{ r._count.vetements }} vêtement(s)</span>
+              <span v-else class="doux">{{ r.vetementsPrets }} / {{ r._count.vetements }} prêt(s)</span>
               <strong v-if="Number(r.solde) > 0" class="du">Reste {{ montant(r.solde) }}</strong>
               <strong v-else class="regle">Réglée</strong>
             </span>
@@ -247,9 +253,9 @@ onMounted(chercher)
             <button class="lien" type="button" @click="toutCocher">{{ toutCoche ? 'Tout décocher' : 'Tout cocher' }}</button>
           </div>
           <ul class="vetements">
-            <li v-for="v in c.vetements" :key="v.id" :class="{ inactif: v.statut !== 'READY' }">
+            <li v-for="v in c.vetements" :key="v.id" :class="{ inactif: !remettable(v) }">
               <label class="ligne-vetement">
-                <input v-model="choisis" type="checkbox" :value="v.id" :disabled="v.statut !== 'READY'" />
+                <input v-model="choisis" type="checkbox" :value="v.id" :disabled="!remettable(v)" />
                 <span class="mono">{{ v.code }}</span>
                 <span class="libelle">{{ v.libelle }}<template v-if="v.couleur"> · {{ v.couleur }}</template></span>
                 <span class="badge" :class="couleurStatut(v.statut)">{{ libelleStatut(v.statut) }}</span>

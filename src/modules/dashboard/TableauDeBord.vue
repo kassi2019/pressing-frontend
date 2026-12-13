@@ -24,6 +24,8 @@ const erreur = ref('')
 
 const agenceId = computed(() => store.state.auth.agenceId)
 const peut = (p) => store.getters['auth/aLaPermission'](p)
+/** Circuit simple (dépôt → retrait) : pas d'atelier ni de vêtements bloqués */
+const simple = computed(() => store.getters['auth/circuitSimple'])
 
 async function charger() {
   chargement.value = true
@@ -40,6 +42,14 @@ watch(agenceId, charger, { immediate: true })
 
 const cartes = computed(() => {
   const c = donnees.value?.cartes || {}
+  if (simple.value) {
+    return [
+      { libelle: 'Dépôts du jour', valeur: c.commandesDuJour, icone: 'ticket' },
+      { libelle: 'En attente de retrait', valeur: c.commandesEnAttente, icone: 'retrait' },
+      { libelle: 'Retrait prévu dépassé', valeur: c.commandesEnRetard, icone: 'horloge', alerte: c.commandesEnRetard > 0 },
+      { libelle: 'Encaissé aujourd’hui', valeur: montant(c.totalEncaisse || 0), icone: 'argent' },
+    ]
+  }
   return [
     { libelle: 'Commandes du jour', valeur: c.commandesDuJour, icone: 'ticket' },
     { libelle: 'Vêtements en production', valeur: c.vetementsEnProduction, icone: 'atelier' },
@@ -56,11 +66,17 @@ const ventes = computed(() =>
   })),
 )
 
-const raccourcis = computed(() => [
-  { nom: 'reception', libelle: 'Nouvelle commande', icone: 'plus', permission: 'commandes.creer' },
-  { nom: 'scanner', libelle: 'Scanner', icone: 'qr', permission: 'production.voir' },
-  { nom: 'caisse', libelle: 'Encaisser', icone: 'caisse', permission: 'caisse.encaisser' },
-].filter((r) => peut(r.permission)))
+const raccourcis = computed(() => (simple.value
+  ? [
+      { nom: 'reception', libelle: 'Dépôt', icone: 'plus', permission: 'commandes.creer' },
+      { nom: 'retraits', libelle: 'Retrait', icone: 'retrait', permission: 'retraits.confirmer' },
+    ]
+  : [
+      { nom: 'reception', libelle: 'Nouvelle commande', icone: 'plus', permission: 'commandes.creer' },
+      { nom: 'scanner', libelle: 'Scanner', icone: 'qr', permission: 'production.voir' },
+      { nom: 'caisse', libelle: 'Encaisser', icone: 'caisse', permission: 'caisse.encaisser' },
+    ]
+).filter((r) => peut(r.permission)))
 </script>
 
 <template>
@@ -122,7 +138,7 @@ const raccourcis = computed(() => [
       <p v-else class="vide">Aucune commande urgente ni en retard.</p>
     </section>
 
-    <section class="carte">
+    <section v-if="!simple" class="carte">
       <h2>Vêtements bloqués</h2>
       <ul v-if="donnees?.vetementsBloques?.length" class="bloques">
         <li v-for="v in donnees.vetementsBloques" :key="v.id">

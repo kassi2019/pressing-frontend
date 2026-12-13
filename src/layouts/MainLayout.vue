@@ -13,7 +13,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
-import { MENU } from '@/config/menu'
+import { libelleEntree, MENU } from '@/config/menu'
 import Icone from '@/components/Icone.vue'
 
 const store = useStore()
@@ -43,7 +43,12 @@ function menuVerrouille() {
 }
 
 const sections = computed(() =>
-  MENU.map((s) => ({ ...s, entrees: s.entrees.filter((e) => store.getters['auth/aUneDesPermissions'](e.permissions)) }))
+  MENU.map((s) => ({
+    ...s,
+    entrees: s.entrees
+      .filter((e) => store.getters['auth/pageAccessible'](e))
+      .map((e) => ({ ...e, libelle: libelleEntree(e, store.getters['auth/circuitSimple']) })),
+  }))
     .filter((s) => s.entrees.length > 0),
 )
 

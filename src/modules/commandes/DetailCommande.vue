@@ -29,6 +29,8 @@ const store = useStore()
 const route = useRoute()
 const router = useRouter()
 const peut = (code) => store.getters['auth/aLaPermission'](code)
+/** Circuit simple : remise dès le dépôt, encaissement au retrait, pas de réclamations */
+const simple = computed(() => store.getters['auth/circuitSimple'])
 
 const commande = ref(null)
 const erreur = ref('')
@@ -58,8 +60,8 @@ function imprimer(document, ref) {
 
 // --- Caisse et retrait ---
 const actif = computed(() => c.value && c.value.statut !== 'CANCELLED')
-const peutEncaisser = computed(() => actif.value && Number(c.value.solde) > 0 && peut('caisse.encaisser'))
-const nbPrets = computed(() => c.value?.vetements.filter((v) => v.statut === 'READY').length || 0)
+const peutEncaisser = computed(() => !simple.value && actif.value && Number(c.value.solde) > 0 && peut('caisse.encaisser'))
+const nbPrets = computed(() => c.value?.vetements.filter((v) => (simple.value ? !['DELIVERED', 'CANCELLED'].includes(v.statut) : v.statut === 'READY')).length || 0)
 const peutRetirer = computed(() => actif.value && nbPrets.value > 0 && peut('retraits.confirmer'))
 const peutRembourser = computed(() => actif.value && c.value.statut !== 'DELIVERED' && Number(c.value.montantPaye) > 0 && peut('caisse.rembourser'))
 
@@ -140,7 +142,7 @@ async function annuler() {
         </button>
         <router-link v-if="peutEncaisser" :to="{ name: 'caisse', query: { commande: c.id } }" class="btn"><Icone nom="caisse" /> Encaisser</router-link>
         <router-link v-if="peutRetirer" :to="{ name: 'retrait', params: { id: c.id } }" class="btn succes"><Icone nom="retrait" /> Remettre ({{ nbPrets }})</router-link>
-        <button v-if="peut('reclamations.gerer') || (reclamationActive && peut('reclamations.voir'))" class="btn secondaire" type="button" @click="ouvrirReclamation">
+        <button v-if="!simple && (peut('reclamations.gerer') || (reclamationActive && peut('reclamations.voir')))" class="btn secondaire" type="button" @click="ouvrirReclamation">
           <Icone nom="alerte" /> {{ reclamationActive ? 'Réclamation en cours' : 'Réclamation' }}
         </button>
         <button v-if="annulable" class="btn secondaire" type="button" @click="annuler">Annuler la commande</button>

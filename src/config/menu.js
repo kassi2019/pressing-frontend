@@ -6,6 +6,11 @@
  *   - permissions : l'entrée est visible si l'utilisateur a AU MOINS UNE de
  *                   ces permissions (le backend revérifie toujours) ;
  *   - aVenir      : écran pas encore développé (page « bientôt disponible »).
+ *   - complet     : écran du circuit COMPLET uniquement (masqué quand le
+ *                   pressing est en circuit SIMPLE : dépôt → retrait) ;
+ *   - libelleSimple : libellé affiché en circuit SIMPLE, s'il diffère ;
+ *   - abonnement  : écran de gestion des abonnements (masqué tant que les
+ *                   abonnements sont en veille, ABONNEMENTS_ACTIFS côté serveur).
  *
  * ➜ Quand un module est développé : retirer « aVenir: true » et indiquer le
  *   composant dans « composant ».
@@ -17,21 +22,21 @@ export const MENU = [
     entrees: [
       { nom: 'tableau-de-bord', chemin: '/tableau-de-bord', libelle: 'Tableau de bord', icone: 'tableau', ecran: 'E02',
         permissions: ['tableau_de_bord.voir'], composant: () => import('@/modules/dashboard/TableauDeBord.vue') },
-      { nom: 'reception', chemin: '/reception', libelle: 'Nouvelle commande', icone: 'plus', ecran: 'E03',
+      { nom: 'reception', chemin: '/reception', libelle: 'Nouvelle commande', libelleSimple: 'Dépôt', icone: 'plus', ecran: 'E03',
         permissions: ['commandes.creer'], composant: () => import('@/modules/reception/NouvelleCommande.vue') },
       { nom: 'commandes', chemin: '/commandes', libelle: 'Commandes', icone: 'ticket', ecran: 'E04',
         permissions: ['commandes.voir'], composant: () => import('@/modules/commandes/ListeCommandes.vue') },
-      { nom: 'atelier', chemin: '/atelier', libelle: 'Atelier', icone: 'atelier', ecran: 'E06',
+      { nom: 'atelier', complet: true, chemin: '/atelier', libelle: 'Atelier', icone: 'atelier', ecran: 'E06',
         permissions: ['production.voir'], composant: () => import('@/modules/production/Atelier.vue') },
-      { nom: 'scanner', chemin: '/scanner', libelle: 'Scanner QR', icone: 'qr', ecran: 'E07',
+      { nom: 'scanner', complet: true, chemin: '/scanner', libelle: 'Scanner QR', icone: 'qr', ecran: 'E07',
         permissions: ['production.voir', 'commandes.voir'], composant: () => import('@/modules/production/Scanner.vue') },
-      { nom: 'caisse', chemin: '/caisse', libelle: 'Caisse', icone: 'caisse', ecran: 'E08',
+      { nom: 'caisse', complet: true, chemin: '/caisse', libelle: 'Caisse', icone: 'caisse', ecran: 'E08',
         permissions: ['caisse.encaisser'], composant: () => import('@/modules/caisse/Caisse.vue') },
       { nom: 'retraits', chemin: '/retraits', libelle: 'Retraits', icone: 'retrait', ecran: 'E09',
         permissions: ['retraits.confirmer'], composant: () => import('@/modules/retraits/Retraits.vue') },
-      { nom: 'livraisons', chemin: '/livraisons', libelle: 'Livraisons', icone: 'livraison', ecran: '—',
+      { nom: 'livraisons', complet: true, chemin: '/livraisons', libelle: 'Livraisons', icone: 'livraison', ecran: '—',
         permissions: ['livraisons.voir'], aVenir: true },
-      { nom: 'reclamations', chemin: '/reclamations', libelle: 'Réclamations', icone: 'alerte', ecran: 'E10',
+      { nom: 'reclamations', complet: true, chemin: '/reclamations', libelle: 'Réclamations', icone: 'alerte', ecran: 'E10',
         permissions: ['reclamations.voir'], composant: () => import('@/modules/reclamations/Reclamations.vue') },
       { nom: 'clients', chemin: '/clients', libelle: 'Clients', icone: 'clients', ecran: 'E12',
         permissions: ['clients.voir'], composant: () => import('@/modules/clients/Clients.vue') },
@@ -64,9 +69,9 @@ export const MENU = [
   {
     section: 'Plateforme',
     entrees: [
-      { nom: 'admin-pressings', chemin: '/admin/pressings', libelle: 'Pressings abonnés', icone: 'plateforme', ecran: 'E15',
+      { nom: 'admin-pressings', chemin: '/admin/pressings', libelle: 'Pressings', icone: 'plateforme', ecran: 'E15',
         permissions: ['plateforme.pressings'], composant: () => import('@/modules/saas-admin/Pressings.vue') },
-      { nom: 'admin-formules', chemin: '/admin/formules', libelle: "Formules d'abonnement", icone: 'argent', ecran: 'E15',
+      { nom: 'admin-formules', abonnement: true, chemin: '/admin/formules', libelle: "Formules d'abonnement", icone: 'argent', ecran: 'E15',
         permissions: ['plateforme.abonnements'], composant: () => import('@/modules/saas-admin/Formules.vue') },
     ],
   },
@@ -75,9 +80,16 @@ export const MENU = [
 /** Toutes les entrées, à plat. */
 export const ENTREES = MENU.flatMap((s) => s.entrees)
 
-/** Première page accessible pour une liste de permissions (page d'accueil). */
-export function premierePageAccessible(permissions) {
-  const entree = ENTREES.find((e) => !e.aVenir && e.permissions.some((p) => permissions.includes(p)))
-    || ENTREES.find((e) => e.permissions.some((p) => permissions.includes(p)))
+/** Libellé d'une entrée selon le circuit du pressing. */
+export const libelleEntree = (e, circuitSimple) => (circuitSimple && e.libelleSimple) || e.libelle
+
+/**
+ * Première page accessible (page d'accueil) pour une liste de permissions ;
+ * en circuit simple, les écrans « complet » sont ignorés.
+ */
+export function premierePageAccessible(permissions, circuitSimple = false) {
+  const possibles = ENTREES.filter((e) => !(circuitSimple && e.complet))
+  const entree = possibles.find((e) => !e.aVenir && e.permissions.some((p) => permissions.includes(p)))
+    || possibles.find((e) => e.permissions.some((p) => permissions.includes(p)))
   return entree ? entree.nom : 'profil'
 }

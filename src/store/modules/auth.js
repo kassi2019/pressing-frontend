@@ -47,6 +47,19 @@ export default {
       codes.length === 0 || codes.some((c) => getters.permissions.includes(c)),
     agences: (state) => state.utilisateur?.agences || [],
     agenceCourante: (state, getters) => getters.agences.find((a) => a.id === state.agenceId) || null,
+    /** Circuit du pressing : SIMPLE (dépôt → retrait) ou COMPLET (avec atelier) */
+    modeCircuit: (state) => state.utilisateur?.pressing?.modeCircuit || 'COMPLET',
+    circuitSimple: (state, getters) => !!state.utilisateur?.pressing && getters.modeCircuit === 'SIMPLE',
+    /** Gestion des abonnements activée sur la plateforme (sinon en veille) */
+    abonnementsActifs: (state) => !!state.utilisateur?.abonnementsActifs,
+    /**
+     * Page visible : permissions ET circuit (pages « complet » masquées en
+     * circuit simple) ET abonnements (pages « abonnement » masquées en veille)
+     */
+    pageAccessible: (state, getters) => (meta = {}) =>
+      getters.aUneDesPermissions(meta.permissions || [])
+      && !(meta.complet && getters.circuitSimple)
+      && !(meta.abonnement && !getters.abonnementsActifs),
     nomComplet: (state) => [state.utilisateur?.prenoms, state.utilisateur?.nom].filter(Boolean).join(' '),
   },
 

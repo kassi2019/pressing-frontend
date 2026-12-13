@@ -3,8 +3,11 @@
   E15 — ADMINISTRATION SAAS : pressings abonnés
   =============================================================================
   Liste des pressings, état actif / suspendu, abonnement et échéance, limites.
-  Création d'un pressing en une fois : pressing + 1re agence + gérant +
-  abonnement. Suspension (motif obligatoire), réactivation, renouvellement.
+  Création d'un pressing en une fois : pressing + circuit + 1re agence +
+  gérant (+ abonnement si les abonnements sont actifs). Changement de circuit
+  (SIMPLE / COMPLET), suspension (motif obligatoire), réactivation,
+  renouvellement. Abonnements en veille (ABONNEMENTS_ACTIFS) : formules,
+  échéances et limites masquées.
   Toutes les actions sont tracées dans le journal d'audit.
   =============================================================================
 -->
@@ -27,6 +30,14 @@ const modale = ref(null)
 const modaleAbonnement = ref(null)
 const erreur = ref('')
 const enCours = ref(false)
+/** Gestion des abonnements activée sur la plateforme (sinon en veille) */
+const abos = computed(() => !!store.state.auth.utilisateur?.abonnementsActifs)
+
+const CIRCUITS = [
+  { valeur: 'SIMPLE', libelle: 'Simple', etapes: 'Dépôt → Retrait' },
+  { valeur: 'COMPLET', libelle: 'Complet', etapes: 'Dépôt → Atelier → Prêt → Retrait' },
+]
+const libelleCircuit = (v) => CIRCUITS.find((c) => c.valeur === v)?.libelle || v
 
 const filtres = computed(() => {
   const r = recherche.value.trim().toLowerCase()
@@ -36,7 +47,7 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10)
 
 async function charger() {
   try {
-    ;[pressings.value, formules.value] = await Promise.all([apiAdmin.pressings(), apiAdmin.formules()])
+    ;[pressings.value, formules.value] = await Promise.all([apiAdmin.pressings(), abos.value ? apiAdmin.formules() : []])
   } catch (e) {
     store.dispatch('notifications/erreur', messageErreur(e))
   }
@@ -46,7 +57,7 @@ onMounted(charger)
 function nouveauPressing() {
   erreur.value = ''
   modale.value = {
-    code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '',
+    code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '', modeCircuit: 'SIMPLE',
     formuleId: formules.value.find((f) => f.actif)?.id || '', finAbonnementLe: '',
     agence: { code: '', nom: '', adresse: '', telephone: '' },
     gerant: { nom: '', prenoms: '', telephone: '', email: '', motDePasse: '' },
@@ -61,6 +72,10 @@ async function creer() {
   enCours.value = true
   const m = modale.value
   const donnees = { ...nettoyer({ ...m, agence: undefined, gerant: undefined }), agence: nettoyer(m.agence), gerant: nettoyer(m.gerant) }
+  if (!abos.value) {
+    delete donnees.formuleId
+    delete donnees.finAbonnementLe
+  }
   if (donnees.finAbonnementLe) donnees.finAbonnementLe = new Date(`${donnees.finAbonnementLe}T23:59:59Z`).toISOString()
   try {
     const { data } = await apiAdmin.creerPressing(donnees)
@@ -74,6 +89,22 @@ async function creer() {
     erreur.value = messageErreur(e)
   } finally {
     enCours.value = false
+  }
+}
+
+/** Changement de circuit (réservé à l'administrateur de la plateforme). */
+async function changerCircuit(p) {
+  const nouveau = p.modeCircuit === 'SIMPLE' ? 'COMPLET' : 'SIMPLE'
+  const detail = nouveau === 'SIMPLE'
+    ? "Plus d'atelier : les vêtements en cours pourront être remis directement au client."
+    : "Les commandes déposées rejoindront la file de l'atelier ; seuls les vêtements prêts pourront être remis."
+  if (!(await confirmer(`Passer ${p.nom} en circuit ${libelleCircuit(nouveau)} ?`, detail, { bouton: `Passer en ${libelleCircuit(nouveau)}` }))) return
+  try {
+    await apiAdmin.modifierPressing(p.id, { modeCircuit: nouveau })
+    store.dispatch('notifications/succes', `${p.nom} : circuit ${libelleCircuit(nouveau)}`)
+    await charger()
+  } catch (e) {
+    store.dispatch('notifications/erreur', messageErreur(e))
   }
 }
 
@@ -131,7 +162,7 @@ const limites = limitesFormule
 <template>
   <div class="page-entete">
     <div>
-      <h1>Pressings abonnés</h1>
+      <h1>{{ abos ? 'Pressings abonnés' : 'Pressings' }}</h1>
       <p>{{ pressings.length }} pressing(s) sur la plateforme.</p>
     </div>
     <div class="actions-entete">
@@ -142,27 +173,39 @@ const limites = limitesFormule
 
   <div class="tableau-conteneur">
     <table>
-      <thead><tr><th>Code</th><th>Pressing</th><th>Formule</th><th>Échéance</th><th>Agences</th><th>Utilisateurs</th><th>Commandes du mois</th><th>État</th><th></th></tr></thead>
+      <thead>
+        <tr>
+          <th>Code</th><th>Pressing</th><th>Circuit</th>
+          <template v-if="abos"><th>Formule</th><th>Échéance</th></template>
+          <th>Agences</th><th>Utilisateurs</th><th>Commandes du mois</th><th>État</th><th></th>
+        </tr>
+      </thead>
       <tbody>
         <tr v-for="p in filtres" :key="p.id">
           <td class="mono">{{ p.code }}</td>
           <td><strong>{{ p.nom }}</strong><br /><span class="doux">{{ p.telephone || p.email || '' }}</span></td>
-          <td>{{ p.abonnement?.formule?.libelle || '—' }}</td>
           <td>
-            {{ p.abonnement ? (p.abonnement.finLe ? date(p.abonnement.finLe) : 'Sans échéance') : '—' }}
-            <br v-if="!p.abonnementValide" /><span v-if="!p.abonnementValide" class="badge rouge">Abonnement non valide</span>
+            <span class="badge" :class="p.modeCircuit === 'SIMPLE' ? 'bleu' : 'vert'">{{ libelleCircuit(p.modeCircuit) }}</span>
+            <button class="lien" type="button" @click="changerCircuit(p)">Changer</button>
           </td>
-          <td>{{ p.nombres.agences }} <span class="doux">/ {{ limite(p.abonnement?.maxAgences) }}</span></td>
-          <td>{{ p.nombres.utilisateurs }} <span class="doux">/ {{ limite(p.abonnement?.maxUtilisateurs) }}</span></td>
-          <td>{{ p.nombres.commandesDuMois }} <span class="doux">/ {{ limite(p.abonnement?.maxCommandesParMois) }}</span></td>
+          <template v-if="abos">
+            <td>{{ p.abonnement?.formule?.libelle || '—' }}</td>
+            <td>
+              {{ p.abonnement ? (p.abonnement.finLe ? date(p.abonnement.finLe) : 'Sans échéance') : '—' }}
+              <br v-if="!p.abonnementValide" /><span v-if="!p.abonnementValide" class="badge rouge">Abonnement non valide</span>
+            </td>
+          </template>
+          <td>{{ p.nombres.agences }}<span v-if="abos" class="doux"> / {{ limite(p.abonnement?.maxAgences) }}</span></td>
+          <td>{{ p.nombres.utilisateurs }}<span v-if="abos" class="doux"> / {{ limite(p.abonnement?.maxUtilisateurs) }}</span></td>
+          <td>{{ p.nombres.commandesDuMois }}<span v-if="abos" class="doux"> / {{ limite(p.abonnement?.maxCommandesParMois) }}</span></td>
           <td><span class="badge" :class="p.statut === 'ACTIF' ? 'vert' : 'orange'">{{ libelleStatut(p.statut) }}</span></td>
           <td class="actions">
-            <button class="btn secondaire petit" @click="ouvrirAbonnement(p)">Abonnement</button>
+            <button v-if="abos" class="btn secondaire petit" @click="ouvrirAbonnement(p)">Abonnement</button>
             <button v-if="p.statut === 'ACTIF'" class="btn secondaire petit" @click="suspendre(p)">Suspendre</button>
             <button v-else class="btn succes petit" @click="reactiver(p)">Réactiver</button>
           </td>
         </tr>
-        <tr v-if="filtres.length === 0"><td colspan="8" class="vide">Aucun pressing.</td></tr>
+        <tr v-if="filtres.length === 0"><td :colspan="abos ? 10 : 8" class="vide">Aucun pressing.</td></tr>
       </tbody>
     </table>
   </div>
@@ -185,6 +228,16 @@ const limites = limitesFormule
         <div class="champ"><label>Adresse</label><input v-model="modale.adresse" maxlength="300" /></div>
       </div>
 
+      <h3>Circuit de traitement</h3>
+      <div class="circuits" role="radiogroup" aria-label="Circuit de traitement">
+        <label v-for="ci in CIRCUITS" :key="ci.valeur" class="circuit" :class="{ actif: modale.modeCircuit === ci.valeur }">
+          <input v-model="modale.modeCircuit" type="radio" name="modeCircuit" :value="ci.valeur" />
+          <span><strong>{{ ci.libelle }}</strong> <span class="doux">{{ ci.etapes }}</span></span>
+        </label>
+      </div>
+      <p class="aide">Modifiable plus tard depuis cette liste. Le gérant du pressing ne peut pas le changer.</p>
+
+      <template v-if="abos">
       <h3>Abonnement</h3>
       <div class="grille-2">
         <div class="champ">
@@ -195,6 +248,7 @@ const limites = limitesFormule
         </div>
         <div class="champ"><label>Fin de l'abonnement</label><input v-model="modale.finAbonnementLe" type="date" :min="aujourdhui()" /><p class="aide">Vide = sans échéance.</p></div>
       </div>
+      </template>
 
       <h3>Première agence</h3>
       <div class="grille-2">
@@ -252,4 +306,9 @@ const limites = limitesFormule
 .actions-entete input { width: 260px; }
 h3 { font-size: 0.95rem; margin: 0.5rem 0 0.75rem; color: var(--primaire); border-bottom: 1px solid var(--bordure); padding-bottom: 0.35rem; }
 @media (max-width: 720px) { .actions-entete input { width: 100%; } }
+.circuits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.circuit { display: flex; gap: 0.5rem; align-items: center; padding: 0.7rem 0.85rem; border: 1px solid var(--bordure); border-radius: var(--rayon); cursor: pointer; }
+.circuit.actif { border-color: var(--primaire); box-shadow: 0 0 0 1px var(--primaire); }
+.lien { background: none; border: none; padding: 0; margin-left: 0.4rem; color: var(--primaire); font: inherit; font-size: 0.85rem; cursor: pointer; text-decoration: underline; }
+@media (max-width: 720px) { .circuits { grid-template-columns: 1fr; } }
 </style>

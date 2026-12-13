@@ -1,6 +1,7 @@
 <!--
   =============================================================================
-  E14 — MON PRESSING : coordonnées, délais, retrait partiel, ticket 80 mm
+  E14 — MON PRESSING : circuit de traitement, coordonnées, délais,
+  retrait partiel, ticket 80 mm
   =============================================================================
 -->
 <script setup>
@@ -31,9 +32,21 @@ const enCours = ref(false)
 const CHAMPS = ['nom', 'raisonSociale', 'telephone', 'email', 'adresse', 'delaiNormalHeures', 'delaiExpressHeures',
   'retraitPartielAutorise', 'enteteTicket', 'piedTicket']
 
+/** Circuit de traitement : choisi par l'administrateur de la plateforme (lecture seule ici) */
+const CIRCUITS = [
+  { valeur: 'SIMPLE', libelle: 'Simple', etapes: 'Dépôt → Retrait',
+    detail: 'Une seule personne saisit tout. Pas d’atelier : les vêtements peuvent être remis dès le dépôt.' },
+  { valeur: 'COMPLET', libelle: 'Complet', etapes: 'Dépôt → Atelier → Prêt → Retrait',
+    detail: 'Suivi de chaque vêtement à l’atelier (tri, lavage, repassage…), caisse, réclamations. Seuls les vêtements prêts sont remis.' },
+]
+
+const circuit = computed(() => CIRCUITS.find((c) => c.valeur === pressing.value?.modeCircuit))
+
 async function charger() {
   try {
     pressing.value = await apiParametres.monPressing()
+    // Circuit changé par l'administrateur depuis la dernière connexion : menu mis à jour
+    if (pressing.value.modeCircuit !== store.getters['auth/modeCircuit']) store.dispatch('auth/rafraichirProfil')
     form.value = Object.fromEntries(CHAMPS.map((c) => [c, pressing.value[c] ?? (typeof pressing.value[c] === 'boolean' ? false : '')]))
   } catch (e) {
     erreur.value = messageErreur(e)
@@ -67,7 +80,7 @@ async function enregistrer() {
       <h1>Mon pressing</h1>
       <p v-if="pressing">Code <span class="mono">{{ pressing.code }}</span> · utilisé dans les matricules et numéros de commande</p>
     </div>
-    <div v-if="pressing" class="abonnement">
+    <div v-if="pressing?.abonnementsActifs" class="abonnement">
       <span class="badge" :class="pressing.statut === 'ACTIF' ? 'vert' : 'orange'">{{ libelleStatut(pressing.statut) }}</span>
       <span class="doux">
         Formule <strong>{{ pressing.formule?.libelle || pressing.dernierAbonnement?.formule?.libelle || '—' }}</strong>
@@ -79,7 +92,7 @@ async function enregistrer() {
   <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
 
   <!-- Utilisation de l'abonnement (limites de la formule) -->
-  <section v-if="pressing?.utilisation" class="carte utilisation" aria-label="Utilisation de l'abonnement">
+  <section v-if="pressing?.abonnementsActifs && pressing?.utilisation" class="carte utilisation" aria-label="Utilisation de l'abonnement">
     <div v-for="u in utilisation" :key="u.libelle" class="jauge">
       <div class="jauge-entete">
         <span>{{ u.libelle }}</span>
@@ -94,6 +107,17 @@ async function enregistrer() {
   </section>
 
   <form v-if="pressing" @submit.prevent="enregistrer">
+    <section class="carte">
+      <h2>Circuit de traitement</h2>
+      <div v-if="circuit" class="circuit actif">
+        <span>
+          <strong>{{ circuit.libelle }}</strong> <span class="etapes">{{ circuit.etapes }}</span>
+          <span class="doux detail">{{ circuit.detail }}</span>
+        </span>
+      </div>
+      <p class="aide">S'applique à tout le pressing (agences, utilisateurs, web et mobile). Pour changer de circuit, contactez l'administrateur de la plateforme.</p>
+    </section>
+
     <section class="carte">
       <h2>Coordonnées</h2>
       <div class="grille-2">
@@ -141,4 +165,9 @@ async function enregistrer() {
 @media (max-width: 720px) { .utilisation { grid-template-columns: 1fr; gap: 1rem; } }
 .abonnement { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .pied { display: flex; justify-content: flex-end; margin-top: 1rem; }
+.circuit { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.8rem 0.9rem; border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.circuit.actif { border-color: var(--primaire); background: var(--primaire-clair); }
+.circuit .etapes { font-size: 0.85rem; color: var(--primaire); font-weight: 600; margin-left: 0.35rem; }
+.circuit .detail { display: block; margin-top: 0.25rem; font-size: 0.85rem; }
+
 </style>

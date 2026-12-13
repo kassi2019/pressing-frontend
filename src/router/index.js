@@ -18,7 +18,7 @@ const pagesDuMenu = ENTREES.map((e) => ({
   path: e.chemin.replace(/^\//, ''),
   name: e.nom,
   component: e.aVenir ? () => import('@/modules/commun/AVenir.vue') : e.composant,
-  meta: { titre: e.libelle, permissions: e.permissions, ecran: e.ecran },
+  meta: { titre: e.libelle, permissions: e.permissions, ecran: e.ecran, complet: !!e.complet, abonnement: !!e.abonnement },
 }))
 
 const routes = [
@@ -32,7 +32,7 @@ const routes = [
     path: '/',
     component: MainLayout,
     children: [
-      { path: '', name: 'accueil', redirect: () => ({ name: premierePageAccessible(store.getters['auth/permissions']) }) },
+      { path: '', name: 'accueil', redirect: () => ({ name: premierePageAccessible(store.getters['auth/permissions'], store.getters['auth/circuitSimple']) }) },
       ...pagesDuMenu,
       // Pages ouvertes depuis une liste (hors menu)
       {
@@ -63,7 +63,7 @@ const routes = [
         path: 'reclamations/:id(\\d+)',
         name: 'reclamation',
         component: () => import('@/modules/reclamations/FicheReclamation.vue'),
-        meta: { titre: 'Réclamation', permissions: ['reclamations.voir'], ecran: 'E10' },
+        meta: { titre: 'Réclamation', permissions: ['reclamations.voir'], ecran: 'E10', complet: true },
       },
       {
         path: 'caisse/sessions',
@@ -127,8 +127,8 @@ router.beforeEach((vers) => {
     return { name: 'profil', query: { obligatoire: '1' } }
   }
 
-  const requises = vers.meta.permissions
-  if (requises && !store.getters['auth/aUneDesPermissions'](requises)) {
+  // Permissions, et écrans réservés au circuit complet (atelier…)
+  if (!store.getters['auth/pageAccessible'](vers.meta)) {
     return { name: 'accueil' }
   }
   return true
