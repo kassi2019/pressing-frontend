@@ -9,8 +9,9 @@
      pressing l'autorise : les autres restent disponibles.
   3. Contrôle du solde : encaisser au comptoir, ou remise exceptionnelle à
      crédit (responsable, avec motif).
-  4. Personne qui récupère si ce n'est pas le client ; confirmation, puis
-     reçu de retrait.
+  4. Personne qui récupère si ce n'est pas le client ; confirmation. Seul
+     le ticket de dépôt est imprimé d'office ; le reçu de retrait reste
+     disponible sur demande (bouton après la remise, lien « Reçu »).
   Circuit SIMPLE (pas d'atelier) : tout vêtement non remis peut être remis,
   la liste par défaut montre toutes les commandes en cours.
   =============================================================================
