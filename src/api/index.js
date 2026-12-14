@@ -52,6 +52,8 @@ export const apiAdmin = {
   suspendre: (id, motif) => avecMessage(http.brut.post(`/admin/pressings/${id}/suspendre`, { motif })),
   reactiver: (id) => avecMessage(http.brut.post(`/admin/pressings/${id}/reactiver`)),
   nouvelAbonnement: (id, donnees) => avecMessage(http.brut.post(`/admin/pressings/${id}/abonnements`, donnees)),
+  prolongerEssai: (id, finEssaiLe) => avecMessage(http.brut.post(`/admin/pressings/${id}/essai`, { finEssaiLe })),
+  terminerEssai: (id) => avecMessage(http.brut.post(`/admin/pressings/${id}/fin-essai`)),
 }
 
 export const apiCatalogue = {

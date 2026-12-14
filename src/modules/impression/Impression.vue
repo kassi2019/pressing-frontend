@@ -276,6 +276,10 @@ const allerA = (destination) => router.push(destination)
       <p class="centre">{{ vetementsAEtiqueter.length }} pièce(s)</p>
       <p class="centre pre">{{ commande.pressing.piedTicket || 'Conservez ce ticket pour le retrait. MERCI !' }}</p>
       <p class="centre petit">Reçu par {{ commande.creePar.matricule }}<template v-if="impression?.duplicata"> · réimprimé le {{ dateHeure(impression.creeLe) }}</template></p>
+      <template v-if="commande.pressing.conditionsTicket?.trim()">
+        <hr />
+        <p class="pre conditions">{{ commande.pressing.conditionsTicket.trim() }}</p>
+      </template>
     </article>
 
     <!-- ===================== REÇUS 80 mm (paiement, retrait) ===================== -->
@@ -388,6 +392,7 @@ const allerA = (destination) => router.push(destination)
 .ticket .centre { text-align: center; }
 .ticket .petit { font-size: 10px; margin-top: 1mm; }
 .ticket .pre { white-space: pre-line; }
+.ticket .conditions { font-size: 10px; line-height: 1.3; text-align: left; }
 .ticket .titre-recu { text-align: center; font-weight: 700; font-size: 13px; }
 .ticket .signature { margin-top: 4mm; padding-bottom: 8mm; border-bottom: 1px solid #000; }
 .ticket .qr { width: 32mm; height: 32mm; display: block; margin: 2mm auto; image-rendering: pixelated; }

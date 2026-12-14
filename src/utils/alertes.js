@@ -16,6 +16,8 @@ const base = Swal.mixin({
   confirmButtonText: 'Confirmer',
   cancelButtonText: 'Annuler',
   reverseButtons: true,
+  // Comme les fenêtres modales : un clic à côté ne ferme pas (ex. matricule affiché)
+  allowOutsideClick: false,
 })
 
 export async function confirmer(titre, texte = '', { danger = false, bouton = 'Confirmer' } = {}) {

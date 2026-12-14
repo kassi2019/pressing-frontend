@@ -3,7 +3,7 @@
  * TICKETS DU PRESSING EN TEXTE (imprimante thermique, via l'agent d'impression)
  * =============================================================================
  * Même principe que l'application de la pharmacie : chaque document est décrit
- * UNE fois en lignes de texte à largeur fixe (42 caractères en 80 mm, 32 en
+ * UNE fois en lignes de texte à largeur fixe (48 caractères en 80 mm, 32 en
  * 58 mm), puis :
  *   - converti en ESC/POS (utils/escpos.js) et envoyé par l'agent ;
  *   - affiché en aperçu (versHtml).
@@ -16,8 +16,16 @@
  */
 import { date, dateHeure, LIBELLES_MOYEN, montant, urlQr } from './format.js'
 
-/** Caractères par ligne : 42 en 80 mm (comme la pharmacie), 32 en 58 mm. */
-export const colonnesPapier = (largeur) => (Number(largeur) === 58 ? 32 : 42)
+/**
+ * Caractères par ligne (police A) : 48 en 80 mm — toute la zone imprimable
+ * (72 mm), comme l'application mobile —, 32 en 58 mm. À 42, une large marge
+ * restait vide à droite du ticket.
+ */
+export const CLE_COLONNES_80 = 'impression.colonnes80'
+/** Caractères par ligne choisis pour le 80 mm sur ce poste (48 par défaut, 42 si l'imprimante coupe). */
+export const colonnes80Poste = () => (Number(localStorage.getItem(CLE_COLONNES_80)) === 42 ? 42 : 48)
+export const colonnesPapier = (largeur, colonnes80 = colonnes80Poste()) =>
+  Number(largeur) === 58 ? 32 : Number(colonnes80) === 42 ? 42 : 48
 
 // ---------------------------------------------------------------------------
 // Mise en page en texte
@@ -88,7 +96,7 @@ const reimpression = (d) => (d.impression.duplicata ? ` - réimprimé le ${dateH
 // ---------------------------------------------------------------------------
 // Ticket de dépôt
 // ---------------------------------------------------------------------------
-export function lignesTicketDepot(d, L = 42) {
+export function lignesTicketDepot(d, L = 48) {
   const c = d.commande
   const { trait, centre, gauche, deux } = outils(L)
   const actifs = c.vetements.filter((v) => v.statut !== 'CANCELLED')
@@ -126,13 +134,18 @@ export function lignesTicketDepot(d, L = 42) {
   lignes.push(...centre(`${actifs.length} pièce(s)`))
   lignes.push(...centre(c.pressing.piedTicket || 'Conservez ce ticket pour le retrait. MERCI !'))
   lignes.push(...centre(`Reçu par ${c.creePar.matricule}${reimpression(d)}`))
+  // Conditions générales du pressing, à gauche, après un trait
+  if (c.pressing.conditionsTicket?.trim()) {
+    lignes.push(trait())
+    lignes.push(...gauche(c.pressing.conditionsTicket.trim()))
+  }
   return lignes
 }
 
 // ---------------------------------------------------------------------------
 // Reçu de paiement / remboursement
 // ---------------------------------------------------------------------------
-export function lignesRecuPaiement(d, paiementId, L = 42) {
+export function lignesRecuPaiement(d, paiementId, L = 48) {
   const c = d.commande
   const p = c.paiements.find((x) => x.id === paiementId)
   if (!p) throw new Error('Paiement introuvable')
@@ -174,7 +187,7 @@ export function lignesRecuPaiement(d, paiementId, L = 42) {
 // ---------------------------------------------------------------------------
 // Reçu de retrait
 // ---------------------------------------------------------------------------
-export function lignesRecuRetrait(d, retraitId, L = 42) {
+export function lignesRecuRetrait(d, retraitId, L = 48) {
   const c = d.commande
   const r = c.retraits.find((x) => x.id === retraitId)
   if (!r) throw new Error('Retrait introuvable')
@@ -238,7 +251,7 @@ export const COMMANDE_EXEMPLE = {
 }
 
 /** Ticket de test : bandeau, règle de largeur, accents, puis un ticket de dépôt fictif. */
-export function lignesTicketTest(L = 42, poste = '') {
+export function lignesTicketTest(L = 48, poste = '') {
   const regle = '1234567890'.repeat(Math.ceil(L / 10)).slice(0, L)
   return [
     texte('*** TICKET DE TEST ***', { align: 'c', gras: true }),

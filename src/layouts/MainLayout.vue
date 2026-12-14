@@ -7,6 +7,7 @@
   - Bandeau : titre de la page, sélecteur d'agence (si plusieurs, cahier E02),
     utilisateur connecté et déconnexion.
   - Bandeau orange si le pressing est suspendu (consultation seule).
+  - Bandeau orange pendant les 7 derniers jours de la période d'essai.
   =============================================================================
 -->
 <script setup>
@@ -15,6 +16,8 @@ import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
 import { libelleEntree, MENU } from '@/config/menu'
 import Icone from '@/components/Icone.vue'
+import { date } from '@/utils/format'
+import { joursRestantsEssai } from '@/utils/essai'
 
 const store = useStore()
 const route = useRoute()
@@ -26,6 +29,14 @@ watch(() => route.fullPath, () => { menuOuvert.value = false })
 const utilisateur = computed(() => store.state.auth.utilisateur)
 const pressing = computed(() => utilisateur.value?.pressing)
 const agences = computed(() => store.getters['auth/agences'])
+
+/** Fin d'essai proche (7 jours ou moins) : texte du bandeau, sinon vide */
+const avertissementEssai = computed(() => {
+  const j = joursRestantsEssai(pressing.value?.finEssaiLe)
+  if (j === null || j < 0 || j > 7) return ''
+  const quand = j === 0 ? 'aujourd’hui à 23 h 59' : `dans ${j} jour${j > 1 ? 's' : ''} (le ${date(pressing.value.finEssaiLe)})`
+  return `Votre période d’essai se termine ${quand}. Passé ce délai, l’application ne sera plus accessible : contactez le support pour continuer.`
+})
 const nomComplet = computed(() => store.getters['auth/nomComplet'])
 const initiales = computed(() => nomComplet.value.split(' ').map((m) => m[0]).slice(0, 2).join('').toUpperCase())
 const libelleRole = computed(() => utilisateur.value?.estAdminPlateforme
@@ -121,6 +132,8 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
         Votre pressing est suspendu : vous pouvez consulter vos données mais plus créer d'opérations.
         Contactez le support pour réactiver votre abonnement.
       </div>
+
+      <div v-if="avertissementEssai" class="bandeau-suspendu" role="status">{{ avertissementEssai }}</div>
 
       <main class="contenu">
         <router-view />

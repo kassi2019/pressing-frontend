@@ -18,7 +18,7 @@ import {
   configurerAgent, etatAgent, imprimanteEnregistree, imprimerOctets, LIEN_INSTALLATEUR, listerPeripheriques,
 } from '@/utils/agentImpression'
 import { versEscPos } from '@/utils/escpos'
-import { colonnesPapier, lignesTicketTest, versHtml } from '@/utils/ticketsPressing'
+import { CLE_COLONNES_80, colonnes80Poste, colonnesPapier, lignesTicketTest, versHtml } from '@/utils/ticketsPressing'
 
 const store = useStore()
 const erreur = (e) => store.dispatch('notifications/erreur', e?.message ?? String(e))
@@ -44,8 +44,23 @@ const chargementListes = ref(false)
 const enregistrement = ref(false)
 const test = ref(false)
 
-const modifie = computed(() => !!agent.value && CHAMPS_POSTE.some((c) => cfg[c] !== agent.value.configuration[c]))
-const colonnes = computed(() => colonnesPapier(cfg.largeur ?? 80))
+// Format papier : largeur (enregistrée dans l'agent) + caractères par ligne en 80 mm (enregistrés sur ce poste)
+const colonnes80 = ref(colonnes80Poste())
+const colonnes80Enregistre = ref(colonnes80.value)
+const formatPapier = computed({
+  get: () => (Number(cfg.largeur) === 58 ? '58' : `80-${colonnes80.value}`),
+  set: (v) => {
+    if (v === '58') cfg.largeur = 58
+    else {
+      cfg.largeur = 80
+      colonnes80.value = Number(v.split('-')[1])
+    }
+  },
+})
+const modifie = computed(
+  () => !!agent.value && (CHAMPS_POSTE.some((c) => cfg[c] !== agent.value.configuration[c]) || colonnes80.value !== colonnes80Enregistre.value),
+)
+const colonnes = computed(() => colonnesPapier(cfg.largeur ?? 80, colonnes80.value))
 const apercu = computed(() => versHtml(lignesTicketTest(colonnes.value, agent.value?.poste)))
 
 async function verifier() {
@@ -97,6 +112,8 @@ async function enregistrer() {
     const c = await configurerAgent(reglage())
     agent.value = { ...agent.value, configuration: c }
     Object.assign(cfg, c)
+    localStorage.setItem(CLE_COLONNES_80, String(colonnes80.value))
+    colonnes80Enregistre.value = colonnes80.value
     store.dispatch('notifications/succes', `Imprimante enregistrée pour le poste ${agent.value.poste}.`)
   } catch (e) {
     erreur(e)
@@ -214,9 +231,10 @@ async function enregistrer() {
         <div class="grille-2">
           <div class="champ">
             <label>Largeur du papier</label>
-            <select v-model.number="cfg.largeur">
-              <option :value="80">80 mm (42 caractères)</option>
-              <option :value="58">58 mm (32 caractères)</option>
+            <select v-model="formatPapier">
+              <option value="80-48">80 mm / 48 caractères (recommandé)</option>
+              <option value="80-42">80 mm / 42 caractères (marge à droite)</option>
+              <option value="58">58 mm / 32 caractères</option>
             </select>
           </div>
           <div class="champ">

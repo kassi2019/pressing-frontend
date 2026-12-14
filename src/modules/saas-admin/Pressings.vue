@@ -3,11 +3,13 @@
   E15 — ADMINISTRATION SAAS : pressings abonnés
   =============================================================================
   Liste des pressings, état actif / suspendu, abonnement et échéance, limites.
-  Création d'un pressing en une fois : pressing + circuit + 1re agence +
-  gérant (+ abonnement si les abonnements sont actifs). Changement de circuit
+  Création d'un pressing en 3 étapes (1. pressing, 2. agence et gérant,
+  3. circuit, essai, abonnement si actifs + récapitulatif), enregistrée en une fois. Changement de circuit
   (SIMPLE / COMPLET), suspension (motif obligatoire), réactivation,
   renouvellement. Abonnements en veille (ABONNEMENTS_ACTIFS) : formules,
   échéances et limites masquées.
+  Période d'essai (facultative) : saisie à la création ; à son terme plus aucun
+  utilisateur du pressing ne peut se connecter. Actions : prolonger, passer en client.
   Toutes les actions sont tracées dans le journal d'audit.
   =============================================================================
 -->
@@ -18,6 +20,7 @@ import { apiAdmin } from '@/api'
 import { messageErreur } from '@/api/http'
 import { confirmer, demanderTexte, echapper, informer } from '@/utils/alertes'
 import { date, libelleStatut, limite, limitesFormule, montant } from '@/utils/format'
+import { DUREE_ESSAI_DEFAUT, DUREES_ESSAI, dansJours, finDeJournee, joursRestantsEssai, libelleEssai } from '@/utils/essai'
 import FenetreModale from '@/components/FenetreModale.vue'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import Icone from '@/components/Icone.vue'
@@ -28,8 +31,14 @@ const formules = ref([])
 const recherche = ref('')
 const modale = ref(null)
 const modaleAbonnement = ref(null)
+/** Prolongation de l'essai : { pressing, finEssaiLe (AAAA-MM-JJ) } */
+const modaleEssai = ref(null)
 const erreur = ref('')
 const enCours = ref(false)
+/** Assistant de création : étape affichée (1 à 3) et champs facultatifs dépliés */
+const ETAPES = ['Pressing', 'Agence et gérant', 'Options']
+const etape = ref(1)
+const plusInfos = ref(false)
 /** Gestion des abonnements activée sur la plateforme (sinon en veille) */
 const abos = computed(() => !!store.state.auth.utilisateur?.abonnementsActifs)
 
@@ -56,10 +65,13 @@ onMounted(charger)
 
 function nouveauPressing() {
   erreur.value = ''
+  etape.value = 1
+  plusInfos.value = false
   modale.value = {
     code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '', modeCircuit: 'SIMPLE',
     formuleId: formules.value.find((f) => f.actif)?.id || '', finAbonnementLe: '',
-    agence: { code: '', nom: '', adresse: '', telephone: '' },
+    essai: false, finEssaiLe: dansJours(DUREE_ESSAI_DEFAUT),
+    agence: { code: '', nom: '' },
     gerant: { nom: '', prenoms: '', telephone: '', email: '', motDePasse: '' },
   }
 }
@@ -67,11 +79,22 @@ function nouveauPressing() {
 /** Retire les champs texte vides (le backend les refuse s'ils sont mal formés). */
 const nettoyer = (objet) => Object.fromEntries(Object.entries(objet).filter(([, v]) => v !== '' && v !== null))
 
+/** « Suivant » valide les champs de l'étape affichée (validation du navigateur), la dernière crée. */
+function etapeSuivante() {
+  erreur.value = ''
+  if (etape.value < ETAPES.length) etape.value++
+  else creer()
+}
+
 async function creer() {
   erreur.value = ''
   enCours.value = true
   const m = modale.value
-  const donnees = { ...nettoyer({ ...m, agence: undefined, gerant: undefined }), agence: nettoyer(m.agence), gerant: nettoyer(m.gerant) }
+  // La 1re agence reprend l'adresse et le téléphone du pressing (modifiables ensuite dans Agences)
+  const agence = { ...m.agence, adresse: m.adresse, telephone: m.telephone }
+  const donnees = { ...nettoyer({ ...m, agence: undefined, gerant: undefined, essai: undefined }), agence: nettoyer(agence), gerant: nettoyer(m.gerant) }
+  if (m.essai) donnees.finEssaiLe = finDeJournee(m.finEssaiLe)
+  else delete donnees.finEssaiLe
   if (!abos.value) {
     delete donnees.formuleId
     delete donnees.finAbonnementLe
@@ -84,7 +107,8 @@ async function creer() {
     informer('Pressing créé',
       `<strong>${echapper(data.pressing.nom)}</strong> est prêt.<br><br>
        Matricule du gérant : <strong style="font-size:1.3em;font-family:monospace">${echapper(data.gerant.matricule)}</strong><br>
-       Mot de passe : celui saisi (provisoire, à changer à la 1re connexion).`)
+       Mot de passe : celui saisi (provisoire, à changer à la 1re connexion).`
+       + (data.pressing.finEssaiLe ? `<br><br>Période d'essai jusqu'au <strong>${echapper(date(data.pressing.finEssaiLe))}</strong>.` : ''))
   } catch (e) {
     erreur.value = messageErreur(e)
   } finally {
@@ -125,6 +149,47 @@ async function reactiver(p) {
   try {
     const { message } = await apiAdmin.reactiver(p.id)
     store.dispatch('notifications/succes', message)
+    await charger()
+  } catch (e) {
+    store.dispatch('notifications/erreur', messageErreur(e))
+  }
+}
+
+/** Badge de la colonne « Essai » : orange si 7 jours ou moins, rouge si expiré. */
+function classeEssai(p) {
+  const j = joursRestantsEssai(p.finEssaiLe)
+  return j < 0 ? 'rouge' : j <= 7 ? 'orange' : 'bleu'
+}
+
+function ouvrirEssai(p) {
+  erreur.value = ''
+  // Proposé : 14 jours après la fin actuelle, ou après aujourd'hui si elle est passée
+  const depart = Math.max(Date.now(), new Date(p.finEssaiLe).getTime())
+  const jours = Math.ceil((depart - Date.now()) / 86400000) + DUREE_ESSAI_DEFAUT
+  modaleEssai.value = { pressing: p, finEssaiLe: dansJours(jours) }
+}
+
+async function prolongerEssai() {
+  erreur.value = ''
+  enCours.value = true
+  const { pressing, finEssaiLe } = modaleEssai.value
+  try {
+    const { message } = await apiAdmin.prolongerEssai(pressing.id, finDeJournee(finEssaiLe))
+    store.dispatch('notifications/succes', `${pressing.nom} : ${message.toLowerCase()} jusqu'au ${date(finDeJournee(finEssaiLe))}`)
+    modaleEssai.value = null
+    await charger()
+  } catch (e) {
+    erreur.value = messageErreur(e)
+  } finally {
+    enCours.value = false
+  }
+}
+
+async function terminerEssai(p) {
+  if (!(await confirmer(`Passer ${p.nom} en client ?`, "La période d'essai prend fin : le pressing n'aura plus de date limite d'accès.", { bouton: 'Passer en client' }))) return
+  try {
+    const { message } = await apiAdmin.terminerEssai(p.id)
+    store.dispatch('notifications/succes', `${p.nom} : ${message.toLowerCase()}`)
     await charger()
   } catch (e) {
     store.dispatch('notifications/erreur', messageErreur(e))
@@ -177,7 +242,7 @@ const limites = limitesFormule
         <tr>
           <th>Code</th><th>Pressing</th><th>Circuit</th>
           <template v-if="abos"><th>Formule</th><th>Échéance</th></template>
-          <th>Agences</th><th>Utilisateurs</th><th>Commandes du mois</th><th>État</th><th></th>
+          <th>Agences</th><th>Utilisateurs</th><th>Commandes du mois</th><th>État</th><th>Essai</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -199,81 +264,149 @@ const limites = limitesFormule
           <td>{{ p.nombres.utilisateurs }}<span v-if="abos" class="doux"> / {{ limite(p.abonnement?.maxUtilisateurs) }}</span></td>
           <td>{{ p.nombres.commandesDuMois }}<span v-if="abos" class="doux"> / {{ limite(p.abonnement?.maxCommandesParMois) }}</span></td>
           <td><span class="badge" :class="p.statut === 'ACTIF' ? 'vert' : 'orange'">{{ libelleStatut(p.statut) }}</span></td>
+          <td>
+            <template v-if="p.finEssaiLe">
+              <span class="badge" :class="classeEssai(p)" :title="`Fin de l'essai : ${date(p.finEssaiLe)}`">{{ libelleEssai(p.finEssaiLe) }}</span>
+              <br /><span class="doux">jusqu'au {{ date(p.finEssaiLe) }}</span>
+            </template>
+            <span v-else class="doux">Client</span>
+          </td>
           <td class="actions">
+            <template v-if="p.finEssaiLe">
+              <button class="btn secondaire petit" @click="ouvrirEssai(p)">Prolonger l'essai</button>
+              <button class="btn succes petit" @click="terminerEssai(p)">Passer en client</button>
+            </template>
             <button v-if="abos" class="btn secondaire petit" @click="ouvrirAbonnement(p)">Abonnement</button>
             <button v-if="p.statut === 'ACTIF'" class="btn secondaire petit" @click="suspendre(p)">Suspendre</button>
             <button v-else class="btn succes petit" @click="reactiver(p)">Réactiver</button>
           </td>
         </tr>
-        <tr v-if="filtres.length === 0"><td :colspan="abos ? 10 : 8" class="vide">Aucun pressing.</td></tr>
+        <tr v-if="filtres.length === 0"><td :colspan="abos ? 11 : 9" class="vide">Aucun pressing.</td></tr>
       </tbody>
     </table>
   </div>
 
-  <!-- Création d'un pressing -->
-  <FenetreModale v-if="modale" large titre="Nouveau pressing" @fermer="modale = null">
-    <form id="form-pressing" @submit.prevent="creer">
+  <!-- Création d'un pressing (assistant en 3 étapes) -->
+  <FenetreModale v-if="modale" titre="Nouveau pressing" @fermer="modale = null">
+    <ol class="etapes" aria-label="Étapes">
+      <li v-for="(libelle, i) in ETAPES" :key="libelle" :class="{ faite: i + 1 < etape, courante: i + 1 === etape }"
+        :aria-current="i + 1 === etape ? 'step' : undefined">
+        <span class="pastille">{{ i + 1 < etape ? '✓' : i + 1 }}</span><span class="libelle-etape">{{ libelle }}</span>
+      </li>
+    </ol>
+
+    <form id="form-pressing" @submit.prevent="etapeSuivante">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
-      <h3>Pressing</h3>
-      <div class="grille-3">
-        <div class="champ">
-          <label>Code *</label>
-          <input v-model="modale.code" class="mono" required pattern="[A-Za-z]{2,6}" maxlength="6" placeholder="PSC" style="text-transform: uppercase" />
-          <p class="aide">2 à 6 lettres. Préfixe des matricules (PSC-0001).</p>
-        </div>
-        <div class="champ"><label>Nom commercial *</label><input v-model="modale.nom" required maxlength="160" /></div>
-        <div class="champ"><label>Raison sociale</label><input v-model="modale.raisonSociale" maxlength="200" /></div>
-        <div class="champ"><label>Téléphone</label><input v-model="modale.telephone" maxlength="30" /></div>
-        <div class="champ"><label>E-mail</label><input v-model="modale.email" type="email" /></div>
-        <div class="champ"><label>Adresse</label><input v-model="modale.adresse" maxlength="300" /></div>
-      </div>
 
-      <h3>Circuit de traitement</h3>
-      <div class="circuits" role="radiogroup" aria-label="Circuit de traitement">
-        <label v-for="ci in CIRCUITS" :key="ci.valeur" class="circuit" :class="{ actif: modale.modeCircuit === ci.valeur }">
-          <input v-model="modale.modeCircuit" type="radio" name="modeCircuit" :value="ci.valeur" />
-          <span><strong>{{ ci.libelle }}</strong> <span class="doux">{{ ci.etapes }}</span></span>
-        </label>
-      </div>
-      <p class="aide">Modifiable plus tard depuis cette liste. Le gérant du pressing ne peut pas le changer.</p>
-
-      <template v-if="abos">
-      <h3>Abonnement</h3>
-      <div class="grille-2">
-        <div class="champ">
-          <label>Formule *</label>
-          <select v-model="modale.formuleId" required>
-            <option v-for="f in formules.filter((x) => x.actif)" :key="f.id" :value="f.id">{{ f.libelle }} — {{ montant(f.prixMensuel) }}/mois ({{ limites(f) }})</option>
-          </select>
+      <!-- 1. Pressing -->
+      <template v-if="etape === 1">
+        <div class="grille-2">
+          <div class="champ">
+            <label>Code *</label>
+            <input v-model="modale.code" class="mono" required pattern="[A-Za-z]{2,6}" maxlength="6" placeholder="PSC" style="text-transform: uppercase" />
+            <p class="aide">2 à 6 lettres, préfixe des matricules (PSC-0001).</p>
+          </div>
+          <div class="champ"><label>Nom commercial *</label><input v-model="modale.nom" required maxlength="160" /></div>
+          <div class="champ"><label>Téléphone</label><input v-model="modale.telephone" maxlength="30" /></div>
+          <div class="champ"><label>E-mail</label><input v-model="modale.email" type="email" /></div>
         </div>
-        <div class="champ"><label>Fin de l'abonnement</label><input v-model="modale.finAbonnementLe" type="date" :min="aujourdhui()" /><p class="aide">Vide = sans échéance.</p></div>
-      </div>
+        <button v-if="!plusInfos" class="lien sans-marge" type="button" @click="plusInfos = true">+ Raison sociale et adresse</button>
+        <div v-else class="grille-2">
+          <div class="champ"><label>Raison sociale</label><input v-model="modale.raisonSociale" maxlength="200" /></div>
+          <div class="champ"><label>Adresse</label><input v-model="modale.adresse" maxlength="300" /></div>
+        </div>
       </template>
 
-      <h3>Première agence</h3>
-      <div class="grille-2">
-        <div class="champ"><label>Code agence *</label><input v-model="modale.agence.code" class="mono" required pattern="[A-Za-z0-9]{2,10}" maxlength="10" placeholder="MAR" style="text-transform: uppercase" /></div>
-        <div class="champ"><label>Nom de l'agence *</label><input v-model="modale.agence.nom" required maxlength="120" placeholder="Marcory" /></div>
-        <div class="champ"><label>Adresse</label><input v-model="modale.agence.adresse" maxlength="300" /></div>
-        <div class="champ"><label>Téléphone</label><input v-model="modale.agence.telephone" maxlength="30" /></div>
-      </div>
+      <!-- 2. Agence et gérant -->
+      <template v-else-if="etape === 2">
+        <h3>Première agence</h3>
+        <div class="grille-2">
+          <div class="champ"><label>Code agence *</label><input v-model="modale.agence.code" class="mono" required pattern="[A-Za-z0-9]{2,10}" maxlength="10" placeholder="MAR" style="text-transform: uppercase" /></div>
+          <div class="champ"><label>Nom de l'agence *</label><input v-model="modale.agence.nom" required maxlength="120" placeholder="Marcory" /></div>
+        </div>
+        <h3>Gérant (propriétaire)</h3>
+        <div class="grille-2">
+          <div class="champ"><label>Nom *</label><input v-model="modale.gerant.nom" required maxlength="80" /></div>
+          <div class="champ"><label>Prénoms</label><input v-model="modale.gerant.prenoms" maxlength="120" /></div>
+          <div class="champ"><label>Téléphone</label><input v-model="modale.gerant.telephone" maxlength="30" /></div>
+          <div class="champ"><label>E-mail</label><input v-model="modale.gerant.email" type="email" /></div>
+        </div>
+        <div class="champ">
+          <label>Mot de passe provisoire *</label>
+          <ChampMotDePasse v-model="modale.gerant.motDePasse" autocomplete="new-password" />
+          <p class="aide">8 caractères minimum, dont une lettre et un chiffre. À changer à la 1re connexion.</p>
+        </div>
+      </template>
 
-      <h3>Gérant (propriétaire)</h3>
-      <div class="grille-2">
-        <div class="champ"><label>Nom *</label><input v-model="modale.gerant.nom" required maxlength="80" /></div>
-        <div class="champ"><label>Prénoms</label><input v-model="modale.gerant.prenoms" maxlength="120" /></div>
-        <div class="champ"><label>Téléphone</label><input v-model="modale.gerant.telephone" maxlength="30" /></div>
-        <div class="champ"><label>E-mail</label><input v-model="modale.gerant.email" type="email" /></div>
-      </div>
+      <!-- 3. Options -->
+      <template v-else>
+        <h3>Circuit de traitement</h3>
+        <div class="circuits" role="radiogroup" aria-label="Circuit de traitement">
+          <label v-for="ci in CIRCUITS" :key="ci.valeur" class="circuit" :class="{ actif: modale.modeCircuit === ci.valeur }">
+            <input v-model="modale.modeCircuit" type="radio" name="modeCircuit" :value="ci.valeur" />
+            <span><strong>{{ ci.libelle }}</strong> <span class="doux">{{ ci.etapes }}</span></span>
+          </label>
+        </div>
+
+        <h3>Période d'essai</h3>
+        <label class="case">
+          <input v-model="modale.essai" type="checkbox" />
+          <span>Accorder une période d'essai</span>
+        </label>
+        <div v-if="modale.essai" class="essai">
+          <div class="durees" role="group" aria-label="Durée de l'essai">
+            <button v-for="j in DUREES_ESSAI" :key="j" type="button" class="btn petit"
+              :class="modale.finEssaiLe === dansJours(j) ? '' : 'secondaire'" @click="modale.finEssaiLe = dansJours(j)">{{ j }} jours</button>
+          </div>
+          <div class="champ">
+            <label>Fin de l'essai *</label>
+            <input v-model="modale.finEssaiLe" type="date" :min="aujourdhui()" required />
+            <p class="aide">Ensuite, plus aucun utilisateur du pressing ne pourra se connecter (données conservées).</p>
+          </div>
+        </div>
+
+        <template v-if="abos">
+          <h3>Abonnement</h3>
+          <div class="grille-2">
+            <div class="champ">
+              <label>Formule *</label>
+              <select v-model="modale.formuleId" required>
+                <option v-for="f in formules.filter((x) => x.actif)" :key="f.id" :value="f.id">{{ f.libelle }} — {{ montant(f.prixMensuel) }}/mois ({{ limites(f) }})</option>
+              </select>
+            </div>
+            <div class="champ"><label>Fin de l'abonnement</label><input v-model="modale.finAbonnementLe" type="date" :min="aujourdhui()" /><p class="aide">Vide = sans échéance.</p></div>
+          </div>
+        </template>
+
+        <div class="recap">
+          <strong>{{ modale.nom }}</strong> <span class="mono doux">({{ modale.code.toUpperCase() }})</span> ·
+          agence {{ modale.agence.nom }} · gérant {{ modale.gerant.nom }} {{ modale.gerant.prenoms }}
+          <br /><button class="lien sans-marge" type="button" @click="etape = 1">Modifier</button>
+        </div>
+      </template>
+    </form>
+    <template #actions>
+      <button v-if="etape > 1" class="btn secondaire" type="button" @click="etape--; erreur = ''">Précédent</button>
+      <button v-else class="btn secondaire" type="button" @click="modale = null">Annuler</button>
+      <button class="btn" type="submit" form="form-pressing" :disabled="enCours">
+        {{ etape < ETAPES.length ? 'Suivant' : enCours ? 'Création…' : 'Créer le pressing' }}
+      </button>
+    </template>
+  </FenetreModale>
+
+  <!-- Prolongation de la période d'essai -->
+  <FenetreModale v-if="modaleEssai" :titre="`Période d'essai — ${modaleEssai.pressing.nom}`" @fermer="modaleEssai = null">
+    <form id="form-essai" @submit.prevent="prolongerEssai">
+      <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
+      <p class="doux">Fin actuelle : <strong>{{ date(modaleEssai.pressing.finEssaiLe) }}</strong> ({{ libelleEssai(modaleEssai.pressing.finEssaiLe).toLowerCase() }}). Si l'essai a expiré, l'accès est rouvert immédiatement.</p>
       <div class="champ">
-        <label>Mot de passe provisoire du gérant *</label>
-        <ChampMotDePasse v-model="modale.gerant.motDePasse" autocomplete="new-password" />
-        <p class="aide">8 caractères minimum, dont une lettre et un chiffre.</p>
+        <label>Nouvelle fin de l'essai *</label>
+        <input v-model="modaleEssai.finEssaiLe" type="date" :min="aujourdhui()" required />
       </div>
     </form>
     <template #actions>
-      <button class="btn secondaire" type="button" @click="modale = null">Annuler</button>
-      <button class="btn" type="submit" form="form-pressing" :disabled="enCours">{{ enCours ? 'Création…' : 'Créer le pressing' }}</button>
+      <button class="btn secondaire" type="button" @click="modaleEssai = null">Annuler</button>
+      <button class="btn" type="submit" form="form-essai" :disabled="enCours">Prolonger</button>
     </template>
   </FenetreModale>
 
@@ -309,6 +442,19 @@ h3 { font-size: 0.95rem; margin: 0.5rem 0 0.75rem; color: var(--primaire); borde
 .circuits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 .circuit { display: flex; gap: 0.5rem; align-items: center; padding: 0.7rem 0.85rem; border: 1px solid var(--bordure); border-radius: var(--rayon); cursor: pointer; }
 .circuit.actif { border-color: var(--primaire); box-shadow: 0 0 0 1px var(--primaire); }
+.case { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 0.75rem; }
+.case input { width: auto; }
+.essai { padding-left: 1.6rem; }
+.durees { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.etapes { display: flex; gap: 0.5rem; list-style: none; margin: 0 0 1.25rem; padding: 0; }
+.etapes li { flex: 1; display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--texte-doux, #6b7280); border-bottom: 3px solid var(--bordure); padding-bottom: 0.45rem; }
+.etapes li.courante { color: var(--primaire); font-weight: 600; border-color: var(--primaire); }
+.etapes li.faite { border-color: var(--primaire); }
+.pastille { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--bordure); font-size: 0.8rem; flex: none; }
+.courante .pastille, .faite .pastille { background: var(--primaire); color: #fff; }
+.recap { margin-top: 1rem; padding: 0.75rem 0.9rem; border-radius: var(--rayon); background: var(--primaire-clair); font-size: 0.9rem; }
+.sans-marge { margin-left: 0; }
+@media (max-width: 520px) { .libelle-etape { display: none; } .etapes li.courante .libelle-etape { display: inline; } }
 .lien { background: none; border: none; padding: 0; margin-left: 0.4rem; color: var(--primaire); font: inherit; font-size: 0.85rem; cursor: pointer; text-decoration: underline; }
 @media (max-width: 720px) { .circuits { grid-template-columns: 1fr; } }
 </style>

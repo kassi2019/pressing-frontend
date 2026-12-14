@@ -30,7 +30,7 @@ const erreur = ref('')
 const enCours = ref(false)
 
 const CHAMPS = ['nom', 'raisonSociale', 'telephone', 'email', 'adresse', 'delaiNormalHeures', 'delaiExpressHeures',
-  'retraitPartielAutorise', 'enteteTicket', 'piedTicket']
+  'retraitPartielAutorise', 'enteteTicket', 'piedTicket', 'conditionsTicket']
 
 /** Circuit de traitement : choisi par l'administrateur de la plateforme (lecture seule ici) */
 const CIRCUITS = [
@@ -63,6 +63,8 @@ async function enregistrer() {
     for (const c of ['raisonSociale', 'telephone', 'email', 'adresse', 'enteteTicket', 'piedTicket']) {
       if (!donnees[c]) donnees[c] = undefined
     }
+    // Conditions vidées : effacées pour de bon (null), pas seulement ignorées
+    donnees.conditionsTicket = donnees.conditionsTicket?.trim() || null
     const { message } = await apiParametres.modifierMonPressing(donnees)
     store.dispatch('notifications/succes', message)
     await charger()
@@ -147,6 +149,12 @@ async function enregistrer() {
         <div class="champ"><label>En-tête du ticket</label><textarea v-model="form.enteteTicket" maxlength="500" placeholder="Ex. RCCM, horaires…"></textarea></div>
         <div class="champ"><label>Pied du ticket</label><textarea v-model="form.piedTicket" maxlength="500" placeholder="Ex. Conservez ce ticket pour le retrait. MERCI !"></textarea></div>
       </div>
+      <div class="champ">
+        <label>Conditions générales</label>
+        <textarea v-model="form.conditionsTicket" maxlength="1000" rows="9" class="conditions"
+                  placeholder="NB :&#10;1. Après 20 jours, le pressing n'est pas responsable.&#10;2. …"></textarea>
+        <p class="aide">Imprimées en bas du ticket de dépôt, alignées à gauche, une ligne par retour à la ligne. {{ (form.conditionsTicket || '').length }} / 1000 caractères.</p>
+      </div>
     </section>
 
     <div class="pied">
@@ -165,6 +173,7 @@ async function enregistrer() {
 @media (max-width: 720px) { .utilisation { grid-template-columns: 1fr; gap: 1rem; } }
 .abonnement { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .pied { display: flex; justify-content: flex-end; margin-top: 1rem; }
+.conditions { font-family: inherit; line-height: 1.45; }
 .circuit { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.8rem 0.9rem; border: 1px solid var(--bordure); border-radius: var(--rayon); }
 .circuit.actif { border-color: var(--primaire); background: var(--primaire-clair); }
 .circuit .etapes { font-size: 0.85rem; color: var(--primaire); font-weight: 600; margin-left: 0.35rem; }

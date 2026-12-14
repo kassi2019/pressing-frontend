@@ -25,7 +25,11 @@ const router = useRouter()
 
 const matricule = ref('')
 const motDePasse = ref('')
-const erreur = ref(route.query.expiree ? 'Votre session a expiré. Veuillez vous reconnecter.' : '')
+const erreur = ref(
+  route.query.motif === 'essai'
+    ? "La période d'essai de votre pressing est terminée. Contactez le support pour continuer à utiliser l'application."
+    : route.query.expiree ? 'Votre session a expiré. Veuillez vous reconnecter.' : '',
+)
 const enCours = ref(false)
 const aideOubli = ref(false)
 

@@ -15,12 +15,17 @@
  *   1. le jeton d'accès est ajouté à chaque requête ;
  *   2. jeton expiré (401) : renouvellement automatique UNE fois avec le jeton
  *      de renouvellement, puis la requête est rejouée ; si cela échoue,
- *      l'utilisateur est déconnecté et renvoyé vers l'écran de connexion.
+ *      l'utilisateur est déconnecté et renvoyé vers l'écran de connexion ;
+ *   3. période d'essai du pressing terminée (401 + code ESSAI_EXPIRE) : pas de
+ *      renouvellement, retour direct à la connexion avec un message dédié.
  * =============================================================================
  */
 import axios from 'axios'
 import store from '@/store'
 import router from '@/router'
+
+/** Code renvoyé par le backend quand la période d'essai du pressing est terminée. */
+const estEssaiExpire = (erreur) => erreur?.response?.data?.data?.code === 'ESSAI_EXPIRE'
 
 const brut = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -42,14 +47,17 @@ brut.interceptors.response.use(
     const requete = erreur.config
     const estRouteAuth = /\/auth\/(connexion|renouveler)/.test(requete?.url || '')
 
-    if (erreur.response?.status === 401 && !estRouteAuth && !requete._rejouee && store.state.auth.jetonRenouvellement) {
+    let essaiExpire = estEssaiExpire(erreur)
+
+    if (erreur.response?.status === 401 && !essaiExpire && !estRouteAuth && !requete._rejouee && store.state.auth.jetonRenouvellement) {
       requete._rejouee = true
       try {
         renouvellementEnCours = renouvellementEnCours || store.dispatch('auth/renouveler')
         await renouvellementEnCours
         return brut(requete)
-      } catch {
+      } catch (e) {
         // Renouvellement impossible : on déconnecte (voir plus bas)
+        essaiExpire = estEssaiExpire(e)
       } finally {
         renouvellementEnCours = null
       }
@@ -58,7 +66,7 @@ brut.interceptors.response.use(
     if (erreur.response?.status === 401 && !estRouteAuth) {
       store.commit('auth/vider')
       if (router.currentRoute.value.name !== 'connexion') {
-        router.push({ name: 'connexion', query: { expiree: '1' } })
+        router.push({ name: 'connexion', query: essaiExpire ? { motif: 'essai' } : { expiree: '1' } })
       }
     }
     return Promise.reject(erreur)
