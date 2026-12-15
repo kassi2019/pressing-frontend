@@ -110,3 +110,8 @@ td.actions { text-align: right; white-space: nowrap; }
 .notification { font-family: inherit; box-shadow: 0 10px 28px rgb(0 0 0 / 0.22) !important; }
 .notification-message { font-weight: 500; letter-spacing: 0.01em; }
 @media print { .notification { display: none !important; } }
+
+/* Informations à communiquer après une création (fenêtre « réussite ») */
+.a-communiquer { margin-top: 0.75rem; padding: 0.85rem 1rem; border-radius: var(--rayon); background: var(--fond); text-align: left; }
+.a-communiquer p { margin: 0.3rem 0; }
+.a-communiquer .matricule { font-size: 1.35em; letter-spacing: 0.03em; }

@@ -33,6 +33,10 @@ const f = reactive({
 const erreur = ref('')
 const doublon = ref(null)
 const enCours = ref(false)
+/** Client créé : la fenêtre reste ouverte (voir FenetreModale) ; il est transmis à la fermeture */
+const cree = ref(null)
+const succes = ref('')
+const fermer = () => (cree.value ? emit('enregistre', cree.value) : emit('fermer'))
 
 async function enregistrer(ignorerDoublon = false) {
   erreur.value = ''
@@ -42,8 +46,15 @@ async function enregistrer(ignorerDoublon = false) {
     const { data, message } = props.client
       ? await apiClients.modifier(props.client.id, donnees)
       : await apiClients.creer(donnees)
-    store.dispatch('notifications/succes', message)
-    emit('enregistre', data)
+    if (props.client) {
+      // Modification : fermeture automatique
+      store.dispatch('notifications/succes', message)
+      emit('enregistre', data)
+    } else {
+      doublon.value = null
+      cree.value = data
+      succes.value = `Client « ${data.nomComplet} » créé.`
+    }
   } catch (e) {
     if (e.response?.status === 409 && e.response.data?.data?.doublon) {
       doublon.value = e.response.data.data.doublon
@@ -57,7 +68,7 @@ async function enregistrer(ignorerDoublon = false) {
 </script>
 
 <template>
-  <FenetreModale :titre="client ? 'Modifier le client' : 'Nouveau client'" @fermer="emit('fermer')">
+  <FenetreModale :titre="client ? 'Modifier le client' : 'Nouveau client'" :succes="succes" @fermer="fermer">
     <div v-if="doublon" class="doublon">
       <p><strong>Ce numéro est déjà enregistré</strong></p>
       <p>{{ doublon.nomComplet }} · {{ telephone(doublon.telephone) }}</p>

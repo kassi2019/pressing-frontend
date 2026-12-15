@@ -9,7 +9,10 @@
   3. on demande si le document est bien sorti : il n'est compté « imprimé »
      qu'après confirmation (§12.3). En cas d'échec, on relance sans créer de
      nouvelle vente.
-  Ticket : imprimante thermique 80 mm. Étiquettes : 50 × 30 mm, une par vêtement.
+  Ticket : imprimante thermique 80 mm. Étiquettes : 50 × 30 mm, une par vêtement
+  (plus proposées dans l'application ; la route reste disponible).
+  Ticket d'une NOUVELLE commande (?suite=reception) : une fois l'impression
+  confirmée, retour direct au formulaire de nouvelle commande.
   Ticket et reçus : si l'AGENT D'IMPRESSION est installé sur le PC (Paramètres >
   Imprimante de ce poste), ils partent directement en ESC/POS, sans fenêtre
   (comme l'application de la pharmacie : rapide et net). Sinon, fenêtre
@@ -126,8 +129,12 @@ async function confirmer(sortie) {
   enCours.value = true
   try {
     await apiCommandes.resultatImpression(impression.value.id, sortie ? 'IMPRIME' : 'ECHEC')
-    if (sortie) etat.value = 'termine'
-    else await lancer()
+    if (!sortie) await lancer()
+    else if (estTicket && route.query.suite === 'reception') {
+      // Nouvelle commande : retour direct au formulaire pour le client suivant
+      store.dispatch('notifications/succes', `Ticket imprimé — commande ${commande.value.numero}`)
+      router.replace({ name: 'reception' })
+    } else etat.value = 'termine'
   } catch (e) {
     store.dispatch('notifications/erreur', messageErreur(e))
   } finally {
@@ -217,10 +224,6 @@ const allerA = (destination) => router.push(destination)
       <h2><Icone nom="coche" /> {{ estEtiquettes ? 'Étiquettes imprimées' : estTicket ? 'Ticket imprimé' : 'Reçu imprimé' }}</h2>
       <p class="doux">Commande {{ commande.numero }}</p>
       <div class="boutons">
-        <button v-if="estTicket" class="btn" type="button"
-                @click="allerA({ name: 'impression', params: { id, document: 'etiquettes' } })">
-          <Icone nom="qr" /> Imprimer les étiquettes ({{ vetementsAEtiqueter.length }})
-        </button>
         <button v-if="estRecu" class="btn secondaire" type="button" @click="allerA({ name: 'caisse' })"><Icone nom="caisse" /> Retour à la caisse</button>
         <button v-else-if="estRetrait" class="btn secondaire" type="button" @click="allerA({ name: 'retraits' })"><Icone nom="retrait" /> Retrait suivant</button>
         <button v-else class="btn secondaire" type="button" @click="allerA({ name: 'reception' })"><Icone nom="plus" /> Nouvelle commande</button>

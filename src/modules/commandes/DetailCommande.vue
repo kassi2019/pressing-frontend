@@ -137,9 +137,6 @@ async function annuler() {
         <button v-if="peutImprimerTicket" class="btn" type="button" @click="imprimer('ticket')">
           <Icone nom="ticket" /> {{ ticketImprime ? 'Duplicata du ticket' : 'Imprimer le ticket' }}
         </button>
-        <button class="btn secondaire" type="button" :disabled="c.statut === 'CANCELLED'" @click="imprimer('etiquettes')">
-          <Icone nom="qr" /> Étiquettes
-        </button>
         <router-link v-if="peutEncaisser" :to="{ name: 'caisse', query: { commande: c.id } }" class="btn"><Icone nom="caisse" /> Encaisser</router-link>
         <router-link v-if="peutRetirer" :to="{ name: 'retrait', params: { id: c.id } }" class="btn succes"><Icone nom="retrait" /> Remettre ({{ nbPrets }})</router-link>
         <button v-if="!simple && (peut('reclamations.gerer') || (reclamationActive && peut('reclamations.voir')))" class="btn secondaire" type="button" @click="ouvrirReclamation">

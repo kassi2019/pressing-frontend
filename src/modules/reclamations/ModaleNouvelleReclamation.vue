@@ -34,6 +34,10 @@ const photos = ref([]) // fichiers choisis, envoyés après la création
 const responsables = ref([])
 const erreur = ref('')
 const enCours = ref(false)
+/** Réclamation créée : la fenêtre reste ouverte (voir FenetreModale), la fiche s'ouvre à la fermeture */
+const creee = ref(null)
+const succes = ref('')
+const fermer = () => (creee.value ? emit('creee', creee.value) : emit('fermer'))
 
 onMounted(async () => {
   try {
@@ -95,9 +99,9 @@ async function enregistrer() {
         echecs += 1
       }
     }
-    store.dispatch('notifications/succes', 'Réclamation enregistrée')
     if (echecs) store.dispatch('notifications/erreur', `${echecs} photo(s) non envoyée(s) : ajoutez-les depuis la fiche de la réclamation.`)
-    emit('creee', data)
+    creee.value = data
+    succes.value = `Réclamation${data.numero ? ` ${data.numero}` : ''} enregistrée. Sa fiche s'ouvrira à la fermeture.`
   } catch (e) {
     erreur.value = messageErreur(e)
     // Une réclamation est déjà en cours sur cette commande : on propose de l'ouvrir
@@ -110,7 +114,7 @@ async function enregistrer() {
 </script>
 
 <template>
-  <FenetreModale titre="Nouvelle réclamation" large @fermer="emit('fermer')">
+  <FenetreModale titre="Nouvelle réclamation" large :succes="succes" @fermer="fermer">
     <form id="form-reclamation" @submit.prevent="enregistrer">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
 

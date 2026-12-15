@@ -14,7 +14,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { apiParametres } from '@/api'
 import { messageErreur } from '@/api/http'
-import { confirmer, echapper, informer } from '@/utils/alertes'
+import { confirmer } from '@/utils/alertes'
 import { dateHeure } from '@/utils/format'
 import FenetreModale from '@/components/FenetreModale.vue'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
@@ -50,8 +50,18 @@ async function charger() {
 }
 onMounted(charger)
 
+/** Création : la fenêtre reste ouverte sur le message de réussite (voir FenetreModale) */
+const succes = ref('')
+/** Utilisateur créé : matricule à communiquer */
+const cree = ref(null)
+function fermer() {
+  modale.value = null
+  succes.value = ''
+}
+
 function ouvrir(u = null) {
   erreur.value = ''
+  succes.value = ''
   modale.value = u
     ? { id: u.id, matricule: u.matricule, nom: u.nom, prenoms: u.prenoms || '', telephone: u.telephone || '', email: u.email || '',
         remiseMaxPct: Number(u.remiseMaxPct), roleIds: u.roles.map((r) => r.id), agenceIds: u.agences.map((a) => a.id) }
@@ -70,14 +80,11 @@ async function enregistrer() {
     if (id) {
       const { message } = await apiParametres.modifierUtilisateur(id, donnees)
       store.dispatch('notifications/succes', message)
+      modale.value = null
     } else {
-      const { data } = await apiParametres.creerUtilisateur(donnees)
-      informer('Utilisateur créé',
-        `Communiquez ces informations à <strong>${echapper(data.prenoms || '')} ${echapper(data.nom)}</strong> :<br><br>
-         Matricule : <strong style="font-size:1.3em;font-family:monospace">${echapper(data.matricule)}</strong><br>
-         Mot de passe : celui que vous venez de saisir (provisoire, à changer à la 1re connexion).`)
+      cree.value = await apiParametres.creerUtilisateur(donnees).then((r) => r.data)
+      succes.value = `Utilisateur ${[cree.value.prenoms, cree.value.nom].filter(Boolean).join(' ')} créé.`
     }
-    modale.value = null
     await charger()
   } catch (e) {
     erreur.value = messageErreur(e)
@@ -162,7 +169,15 @@ function basculerDansListe(liste, id) {
   </div>
 
   <!-- Création / modification -->
-  <FenetreModale v-if="modale" large :titre="modale.id ? `Modifier ${modale.matricule}` : 'Nouvel utilisateur'" @fermer="modale = null">
+  <FenetreModale v-if="modale" large :titre="modale.id ? `Modifier ${modale.matricule}` : 'Nouvel utilisateur'"
+    :succes="succes" autre="Ajouter un autre utilisateur" @nouveau="ouvrir()" @fermer="fermer">
+    <template #succes>
+      <div v-if="cree" class="a-communiquer">
+        <p>Communiquez ces informations à la personne :</p>
+        <p>Matricule : <strong class="mono matricule">{{ cree.matricule }}</strong></p>
+        <p class="doux">Mot de passe : celui que vous venez de saisir (provisoire, à changer à la 1re connexion).</p>
+      </div>
+    </template>
     <form id="form-utilisateur" @submit.prevent="enregistrer">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
       <p v-if="!modale.id" class="doux info">Le matricule de connexion sera généré automatiquement.</p>

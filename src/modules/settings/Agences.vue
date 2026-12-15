@@ -34,8 +34,16 @@ async function charger() {
 }
 onMounted(charger)
 
+/** Création : la fenêtre reste ouverte sur le message de réussite (voir FenetreModale) */
+const succes = ref('')
+function fermer() {
+  modale.value = null
+  succes.value = ''
+}
+
 function ouvrir(agence = null) {
   erreur.value = ''
+  succes.value = ''
   modale.value = agence
     ? { id: agence.id, code: agence.code, nom: agence.nom, adresse: agence.adresse || '', telephone: agence.telephone || '', horaires: agence.horaires || '' }
     : { code: '', nom: '', adresse: '', telephone: '', horaires: '' }
@@ -47,8 +55,12 @@ async function enregistrer() {
   const { id, ...donnees } = modale.value
   try {
     const { message } = id ? await apiParametres.modifierAgence(id, donnees) : await apiParametres.creerAgence(donnees)
-    store.dispatch('notifications/succes', message)
-    modale.value = null
+    if (id) {
+      store.dispatch('notifications/succes', message)
+      modale.value = null
+    } else {
+      succes.value = `Agence « ${donnees.nom} » créée.`
+    }
     await charger()
     store.dispatch('auth/rafraichirProfil') // le sélecteur d'agence du bandeau
   } catch (e) {
@@ -105,7 +117,8 @@ async function basculer(agence) {
     </table>
   </div>
 
-  <FenetreModale v-if="modale" :titre="modale.id ? `Modifier l'agence ${modale.nom}` : 'Nouvelle agence'" @fermer="modale = null">
+  <FenetreModale v-if="modale" :titre="modale.id ? `Modifier l'agence ${modale.nom}` : 'Nouvelle agence'"
+    :succes="succes" autre="Ajouter une autre agence" @nouveau="ouvrir()" @fermer="fermer">
     <form id="form-agence" @submit.prevent="enregistrer">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
       <div class="grille-2">

@@ -7,8 +7,9 @@
   3. Catalogue visuel : un clic sur le vêtement, un clic sur la prestation.
      Le prix vient du tarif en vigueur ; le serveur recalcule tout.
   4. Récapitulatif : suppléments, remise (avec motif), avance, reste à payer.
-  5. « Valider et imprimer le ticket » → impression du ticket 80 mm, puis des
-     étiquettes des vêtements.
+  5. « Valider et imprimer le ticket » → impression du ticket 80 mm ; une fois
+     l'impression confirmée, retour direct à ce formulaire (client suivant).
+     Pas d'étiquettes par vêtement.
   La clé d'idempotence empêche un double enregistrement (double clic, réseau).
   =============================================================================
 -->
@@ -228,7 +229,7 @@ async function valider() {
     const { data, message } = await apiCommandes.creer(donnees, cleIdempotence)
     store.dispatch('notifications/succes', message)
     cleIdempotence = nouvelleCle()
-    router.push({ name: 'impression', params: { id: data.id, document: 'ticket' } })
+    router.push({ name: 'impression', params: { id: data.id, document: 'ticket' }, query: { suite: 'reception' } })
   } catch (e) {
     erreur.value = messageErreur(e)
     // Sans réponse du serveur, la commande a peut-être été créée : on garde la

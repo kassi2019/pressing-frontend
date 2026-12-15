@@ -18,7 +18,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { apiAdmin } from '@/api'
 import { messageErreur } from '@/api/http'
-import { confirmer, demanderTexte, echapper, informer } from '@/utils/alertes'
+import { confirmer, demanderTexte } from '@/utils/alertes'
 import { date, libelleStatut, limite, limitesFormule, montant } from '@/utils/format'
 import { DUREE_ESSAI_DEFAUT, DUREES_ESSAI, dansJours, finDeJournee, joursRestantsEssai, libelleEssai } from '@/utils/essai'
 import FenetreModale from '@/components/FenetreModale.vue'
@@ -39,6 +39,15 @@ const enCours = ref(false)
 const ETAPES = ['Pressing', 'Agence et gérant', 'Options']
 const etape = ref(1)
 const plusInfos = ref(false)
+/** Création réussie : la fenêtre reste ouverte (voir FenetreModale) ; résultat affiché */
+const succes = ref('')
+const cree = ref(null)
+function fermer() {
+  modale.value = null
+  modaleAbonnement.value = null
+  succes.value = ''
+  cree.value = null
+}
 /** Gestion des abonnements activée sur la plateforme (sinon en veille) */
 const abos = computed(() => !!store.state.auth.utilisateur?.abonnementsActifs)
 
@@ -67,6 +76,8 @@ function nouveauPressing() {
   erreur.value = ''
   etape.value = 1
   plusInfos.value = false
+  succes.value = ''
+  cree.value = null
   modale.value = {
     code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '', modeCircuit: 'SIMPLE',
     formuleId: formules.value.find((f) => f.actif)?.id || '', finAbonnementLe: '',
@@ -102,13 +113,9 @@ async function creer() {
   if (donnees.finAbonnementLe) donnees.finAbonnementLe = new Date(`${donnees.finAbonnementLe}T23:59:59Z`).toISOString()
   try {
     const { data } = await apiAdmin.creerPressing(donnees)
-    modale.value = null
+    cree.value = data
+    succes.value = `Pressing « ${data.pressing.nom} » créé.`
     await charger()
-    informer('Pressing créé',
-      `<strong>${echapper(data.pressing.nom)}</strong> est prêt.<br><br>
-       Matricule du gérant : <strong style="font-size:1.3em;font-family:monospace">${echapper(data.gerant.matricule)}</strong><br>
-       Mot de passe : celui saisi (provisoire, à changer à la 1re connexion).`
-       + (data.pressing.finEssaiLe ? `<br><br>Période d'essai jusqu'au <strong>${echapper(date(data.pressing.finEssaiLe))}</strong>.` : ''))
   } catch (e) {
     erreur.value = messageErreur(e)
   } finally {
@@ -198,6 +205,7 @@ async function terminerEssai(p) {
 
 function ouvrirAbonnement(p) {
   erreur.value = ''
+  succes.value = ''
   modaleAbonnement.value = { pressing: p, formuleId: p.abonnement?.formuleId || formules.value[0]?.id, debutLe: aujourdhui(), finLe: '', notes: '' }
 }
 
@@ -211,8 +219,7 @@ async function enregistrerAbonnement() {
       debutLe: new Date(`${debutLe}T00:00:00Z`).toISOString(),
       finLe: finLe ? new Date(`${finLe}T23:59:59Z`).toISOString() : '',
     }))
-    store.dispatch('notifications/succes', message)
-    modaleAbonnement.value = null
+    succes.value = `${message} pour ${pressing.nom}.`
     await charger()
   } catch (e) {
     erreur.value = messageErreur(e)
@@ -287,7 +294,15 @@ const limites = limitesFormule
   </div>
 
   <!-- Création d'un pressing (assistant en 3 étapes) -->
-  <FenetreModale v-if="modale" titre="Nouveau pressing" @fermer="modale = null">
+  <FenetreModale v-if="modale" titre="Nouveau pressing" :succes="succes" autre="Créer un autre pressing" @nouveau="nouveauPressing" @fermer="fermer">
+    <template #succes>
+      <div v-if="cree" class="a-communiquer">
+        <p>Informations à communiquer au gérant :</p>
+        <p>Matricule : <strong class="mono matricule">{{ cree.gerant.matricule }}</strong></p>
+        <p class="doux">Mot de passe : celui saisi (provisoire, à changer à la 1re connexion).</p>
+        <p v-if="cree.pressing.finEssaiLe">Période d'essai jusqu'au <strong>{{ date(cree.pressing.finEssaiLe) }}</strong>.</p>
+      </div>
+    </template>
     <ol class="etapes" aria-label="Étapes">
       <li v-for="(libelle, i) in ETAPES" :key="libelle" :class="{ faite: i + 1 < etape, courante: i + 1 === etape }"
         :aria-current="i + 1 === etape ? 'step' : undefined">
@@ -411,7 +426,7 @@ const limites = limitesFormule
   </FenetreModale>
 
   <!-- Nouvel abonnement -->
-  <FenetreModale v-if="modaleAbonnement" :titre="`Abonnement — ${modaleAbonnement.pressing.nom}`" @fermer="modaleAbonnement = null">
+  <FenetreModale v-if="modaleAbonnement" :titre="`Abonnement — ${modaleAbonnement.pressing.nom}`" :succes="succes" @fermer="fermer">
     <form id="form-abonnement" @submit.prevent="enregistrerAbonnement">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
       <p class="doux">L'abonnement actif en cours sera clôturé et remplacé par celui-ci.</p>

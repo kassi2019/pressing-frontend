@@ -42,8 +42,16 @@ onMounted(charger)
 const entierOuIllimite = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
 const champ = (v) => (v == null ? '' : v)
 
+/** Création : la fenêtre reste ouverte sur le message de réussite (voir FenetreModale) */
+const succes = ref('')
+function fermer() {
+  modale.value = null
+  succes.value = ''
+}
+
 function ouvrir(f = null) {
   erreur.value = ''
+  succes.value = ''
   modale.value = {
     id: f?.id,
     nbAbonnes: f?.nbAbonnes ?? 0,
@@ -69,8 +77,12 @@ async function enregistrer() {
   }
   try {
     const { message } = id ? await apiAdmin.modifierFormule(id, donnees) : await apiAdmin.creerFormule({ code, ...donnees })
-    store.dispatch('notifications/succes', message)
-    modale.value = null
+    if (id) {
+      store.dispatch('notifications/succes', message)
+      modale.value = null
+    } else {
+      succes.value = `Formule « ${donnees.libelle} » créée.`
+    }
     await charger()
   } catch (e) {
     erreur.value = messageErreur(e)
@@ -126,7 +138,8 @@ async function basculer(f) {
     </table>
   </div>
 
-  <FenetreModale v-if="modale" :titre="modale.id ? `Modifier la formule ${modale.libelle}` : 'Nouvelle formule'" @fermer="modale = null">
+  <FenetreModale v-if="modale" :titre="modale.id ? `Modifier la formule ${modale.libelle}` : 'Nouvelle formule'"
+    :succes="succes" autre="Ajouter une autre formule" @nouveau="ouvrir()" @fermer="fermer">
     <form id="form-formule" @submit.prevent="enregistrer">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
       <p v-if="modale.id && modale.nbAbonnes" class="info">

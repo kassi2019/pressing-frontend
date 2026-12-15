@@ -83,8 +83,18 @@ const modale = ref(null) // { genre, id?, ...champs }
 const erreur = ref('')
 const enCours = ref(false)
 
+/** Création : la fenêtre reste ouverte sur le message de réussite (voir FenetreModale) */
+const succes = ref('')
+function fermer() {
+  modale.value = null
+  succes.value = ''
+}
+const AUTRES = { type: 'Ajouter un autre vêtement', prestation: 'Ajouter une autre prestation', supplement: 'Ajouter un autre supplément' }
+const CREES = { type: 'Vêtement', prestation: 'Prestation', supplement: 'Supplément' }
+
 function ouvrir(genre, element = null) {
   erreur.value = ''
+  succes.value = ''
   if (genre === 'type') modale.value = { genre, id: element?.id, nom: element?.nom || '', categorie: element?.categorie || 'VETEMENT', ordre: element?.ordre ?? typesActifs.value.length }
   if (genre === 'prestation') {
     modale.value = { genre, id: element?.id, nom: element?.nom || '', description: element?.description || '',
@@ -110,8 +120,12 @@ async function enregistrer() {
   if (genre === 'prestation') donnees.description = donnees.description || undefined
   try {
     const { message } = id ? await appels[1](id, donnees) : await appels[0](donnees)
-    store.dispatch('notifications/succes', message)
-    modale.value = null
+    if (id) {
+      store.dispatch('notifications/succes', message)
+      modale.value = null
+    } else {
+      succes.value = `${CREES[genre]} « ${donnees.nom} » ${genre === 'prestation' ? 'créée' : 'créé'}.`
+    }
     await charger()
   } catch (e) {
     erreur.value = messageErreur(e)
@@ -287,7 +301,8 @@ function choisirOnglet(cle) {
     </section>
   </template>
 
-  <FenetreModale v-if="modale" :titre="TITRES[modale.genre][modale.id ? 1 : 0]" @fermer="modale = null">
+  <FenetreModale v-if="modale" :titre="TITRES[modale.genre][modale.id ? 1 : 0]"
+    :succes="succes" :autre="AUTRES[modale.genre]" @nouveau="ouvrir(modale.genre)" @fermer="fermer">
     <form id="form-catalogue" @submit.prevent="enregistrer">
       <div v-if="erreur" class="erreur-formulaire">{{ erreur }}</div>
       <div class="champ"><label for="cat-nom">Nom *</label><input id="cat-nom" v-model="modale.nom" required maxlength="120" /></div>
