@@ -16,6 +16,7 @@ import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
 import { libelleEntree, MENU } from '@/config/menu'
 import Icone from '@/components/Icone.vue'
+import AvatarUtilisateur from '@/components/AvatarUtilisateur.vue'
 import { date } from '@/utils/format'
 import { joursRestantsEssai } from '@/utils/essai'
 
@@ -38,7 +39,6 @@ const avertissementEssai = computed(() => {
   return `Votre période d’essai se termine ${quand}. Passé ce délai, l’application ne sera plus accessible : contactez le support pour continuer.`
 })
 const nomComplet = computed(() => store.getters['auth/nomComplet'])
-const initiales = computed(() => nomComplet.value.split(' ').map((m) => m[0]).slice(0, 2).join('').toUpperCase())
 const libelleRole = computed(() => utilisateur.value?.estAdminPlateforme
   ? 'Administrateur plateforme'
   : (utilisateur.value?.roles || []).map((r) => r.libelle).join(', '))
@@ -119,7 +119,7 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
         <span v-else-if="agences.length === 1" class="badge bleu">{{ agences[0].nom }}</span>
 
         <router-link :to="{ name: 'profil' }" class="utilisateur" title="Mon profil">
-          <span class="avatar">{{ initiales }}</span>
+          <AvatarUtilisateur :utilisateur="utilisateur" taille="38" />
           <span class="infos">
             <strong>{{ nomComplet }}</strong>
             <small>{{ utilisateur?.matricule }} · {{ libelleRole }}</small>
@@ -174,7 +174,6 @@ nav { padding: 0.5rem 0.6rem 1.5rem; }
 .selecteur-agence { width: auto; max-width: 220px; }
 .utilisateur { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; color: inherit; padding: 0.25rem 0.5rem; border-radius: var(--rayon); }
 .utilisateur:hover { background: var(--fond); }
-.avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--primaire-clair); color: var(--primaire); display: grid; place-items: center; font-weight: 700; font-size: 0.9rem; }
 .infos { display: flex; flex-direction: column; line-height: 1.2; }
 .infos small { color: var(--texte-doux); font-size: 0.78rem; }
 .bandeau-suspendu { background: var(--alerte-clair); color: var(--alerte); padding: 0.75rem 1.25rem; font-weight: 600; border-bottom: 1px solid #fcd34d; }

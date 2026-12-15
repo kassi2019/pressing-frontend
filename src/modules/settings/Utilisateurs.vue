@@ -7,6 +7,9 @@
   - Le mot de passe saisi est provisoire : l'employé le change à sa 1re connexion.
   - Un gérant a accès à toutes les agences ; les autres rôles seulement aux
     agences cochées.
+  - Menus : par défaut, l'utilisateur voit les menus permis par ses rôles.
+    « Choisir ses menus » permet de cocher la liste exacte des menus visibles ;
+    chaque menu coché donne aussi les droits nécessaires pour l'utiliser.
   =============================================================================
 -->
 <script setup>
@@ -16,7 +19,9 @@ import { apiParametres } from '@/api'
 import { messageErreur } from '@/api/http'
 import { confirmer } from '@/utils/alertes'
 import { dateHeure } from '@/utils/format'
+import { SECTIONS_AFFECTABLES } from '@/config/menu'
 import FenetreModale from '@/components/FenetreModale.vue'
+import AvatarUtilisateur from '@/components/AvatarUtilisateur.vue'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import Icone from '@/components/Icone.vue'
 
@@ -37,6 +42,32 @@ const filtres = computed(() => {
   return utilisateurs.value.filter((u) =>
     [u.matricule, u.nom, u.prenoms, u.telephone, ...u.roles.map((x) => x.libelle)].some((v) => v?.toLowerCase().includes(r)))
 })
+const circuitSimple = computed(() => store.getters['auth/circuitSimple'])
+
+/** Menus affectables, par section (écrans du circuit complet masqués en circuit simple) */
+const sectionsMenus = computed(() => SECTIONS_AFFECTABLES
+  .map((s) => ({ section: s.section, entrees: s.entrees.filter((e) => !(circuitSimple.value && e.complet)) }))
+  .filter((s) => s.entrees.length))
+
+/** Permissions données par une liste de rôles */
+function permissionsDesRoles(roleIds) {
+  return new Set(roles.value.filter((r) => roleIds.includes(r.id)).flatMap((r) => r.permissions || []))
+}
+/** Menus que les rôles choisis rendent visibles (point de départ de la personnalisation) */
+function menusDesRoles(roleIds) {
+  const perms = permissionsDesRoles(roleIds)
+  return sectionsMenus.value.flatMap((s) => s.entrees).filter((e) => e.permissions.some((p) => perms.has(p))).map((e) => e.nom)
+}
+const menusDuRole = computed(() => (modale.value ? menusDesRoles(modale.value.roleIds) : []))
+
+function basculerMenusPerso() {
+  modale.value.menusPerso = !modale.value.menusPerso
+  if (modale.value.menusPerso && modale.value.menus.length === 0) modale.value.menus = [...menusDuRole.value]
+}
+function toutCocher(tout) {
+  modale.value.menus = tout ? sectionsMenus.value.flatMap((s) => s.entrees.map((e) => e.nom)) : []
+}
+
 const roleGerantChoisi = computed(() => roles.value.some((r) => r.code === 'GERANT' && modale.value?.roleIds.includes(r.id)))
 
 async function charger() {
@@ -64,16 +95,20 @@ function ouvrir(u = null) {
   succes.value = ''
   modale.value = u
     ? { id: u.id, matricule: u.matricule, nom: u.nom, prenoms: u.prenoms || '', telephone: u.telephone || '', email: u.email || '',
-        remiseMaxPct: Number(u.remiseMaxPct), roleIds: u.roles.map((r) => r.id), agenceIds: u.agences.map((a) => a.id) }
-    : { nom: '', prenoms: '', telephone: '', email: '', remiseMaxPct: 0, roleIds: [], agenceIds: agences.value.length === 1 ? [agences.value[0].id] : [], motDePasse: '' }
+        remiseMaxPct: Number(u.remiseMaxPct), roleIds: u.roles.map((r) => r.id), agenceIds: u.agences.map((a) => a.id),
+        menusPerso: Array.isArray(u.menus), menus: [...(u.menus || [])] }
+    : { nom: '', prenoms: '', telephone: '', email: '', remiseMaxPct: 0, roleIds: [], agenceIds: agences.value.length === 1 ? [agences.value[0].id] : [], motDePasse: '',
+        menusPerso: false, menus: [] }
 }
 
 async function enregistrer() {
   erreur.value = ''
   if (modale.value.roleIds.length === 0) { erreur.value = 'Choisissez au moins un rôle.'; return }
   if (!roleGerantChoisi.value && modale.value.agenceIds.length === 0) { erreur.value = 'Choisissez au moins une agence.'; return }
+  if (modale.value.menusPerso && modale.value.menus.length === 0) { erreur.value = 'Cochez au moins un menu, ou revenez aux menus du rôle.'; return }
   enCours.value = true
-  const { id, matricule, ...donnees } = modale.value
+  const { id, matricule, menusPerso, ...donnees } = modale.value
+  donnees.menus = menusPerso ? donnees.menus : null
   for (const c of ['prenoms', 'telephone', 'email']) if (!donnees[c]) donnees[c] = undefined
   donnees.remiseMaxPct = Number(donnees.remiseMaxPct || 0)
   try {
@@ -81,6 +116,8 @@ async function enregistrer() {
       const { message } = await apiParametres.modifierUtilisateur(id, donnees)
       store.dispatch('notifications/succes', message)
       modale.value = null
+      // Ses propres menus ou droits ont changé : on relit le profil
+      if (id === moi.value?.id) store.dispatch('auth/rafraichirProfil').catch(() => {})
     } else {
       cree.value = await apiParametres.creerUtilisateur(donnees).then((r) => r.data)
       succes.value = `Utilisateur ${[cree.value.prenoms, cree.value.nom].filter(Boolean).join(' ')} créé.`
@@ -147,8 +184,16 @@ function basculerDansListe(liste, id) {
       <tbody>
         <tr v-for="u in filtres" :key="u.id" :class="{ inactif: !u.actif }">
           <td class="mono">{{ u.matricule }}</td>
-          <td><strong>{{ [u.prenoms, u.nom].filter(Boolean).join(' ') }}</strong><br /><span class="doux">{{ u.telephone || u.email || '' }}</span></td>
-          <td><div class="badges"><span v-for="r in u.roles" :key="r.id" class="badge bleu">{{ r.libelle }}</span></div></td>
+          <td>
+            <div class="identite">
+              <AvatarUtilisateur :utilisateur="u" taille="34" />
+              <div><strong>{{ [u.prenoms, u.nom].filter(Boolean).join(' ') }}</strong><br /><span class="doux">{{ u.telephone || u.email || '' }}</span></div>
+            </div>
+          </td>
+          <td>
+            <div class="badges"><span v-for="r in u.roles" :key="r.id" class="badge bleu">{{ r.libelle }}</span></div>
+            <small v-if="u.menus" class="doux">{{ u.menus.length }} menu{{ u.menus.length > 1 ? 's' : '' }} choisi{{ u.menus.length > 1 ? 's' : '' }}</small>
+          </td>
           <td class="doux">{{ u.roles.some((r) => r.code === 'GERANT') ? 'Toutes' : u.agences.map((a) => a.nom).join(', ') || '—' }}</td>
           <td class="doux">{{ dateHeure(u.derniereConnexion) }}</td>
           <td>
@@ -213,6 +258,35 @@ function basculerDansListe(liste, id) {
         </fieldset>
       </div>
 
+      <fieldset class="menus">
+        <legend>Menus accessibles</legend>
+        <label class="case">
+          <input type="checkbox" :checked="modale.menusPerso" @change="basculerMenusPerso" />
+          <span><strong>Choisir ses menus</strong> <small class="doux">— sinon, il voit les menus permis par son rôle</small></span>
+        </label>
+        <template v-if="modale.menusPerso">
+          <p class="aide">
+            Seuls les menus cochés apparaîtront. Un menu coché donne aussi les droits pour l'utiliser.
+            <button type="button" class="lien-btn" @click="toutCocher(true)">Tout cocher</button> ·
+            <button type="button" class="lien-btn" @click="toutCocher(false)">Tout décocher</button> ·
+            <button type="button" class="lien-btn" @click="modale.menus = [...menusDuRole]">Menus du rôle</button>
+          </p>
+          <div class="grille-menus">
+            <div v-for="s in sectionsMenus" :key="s.section">
+              <p class="titre-section">{{ s.section }}</p>
+              <label v-for="e in s.entrees" :key="e.nom" class="case">
+                <input type="checkbox" :checked="modale.menus.includes(e.nom)" @change="basculerDansListe(modale.menus, e.nom)" />
+                {{ circuitSimple && e.libelleSimple ? e.libelleSimple : e.libelle }}
+                <small v-if="menusDuRole.includes(e.nom)" class="doux">(rôle)</small>
+              </label>
+            </div>
+          </div>
+        </template>
+        <p v-else class="doux apercu">
+          {{ menusDuRole.length ? `${menusDuRole.length} menu(s) selon le rôle choisi.` : 'Choisissez un rôle pour voir ses menus.' }}
+        </p>
+      </fieldset>
+
       <div v-if="!modale.id" class="champ">
         <label>Mot de passe provisoire *</label>
         <ChampMotDePasse v-model="modale.motDePasse" autocomplete="new-password" />
@@ -250,6 +324,11 @@ legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.35rem; }
 .choix { align-items: flex-start; }
 .choix input { margin-top: 0.15rem; }
 .remise { margin: 1rem 0 0; }
+.identite { display: flex; align-items: center; gap: 0.6rem; }
+.grille-menus { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.25rem 1rem; }
+.titre-section { margin: 0.6rem 0 0.25rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texte-doux); }
+.apercu { margin: 0.4rem 0 0; }
+.lien-btn { background: none; border: 0; padding: 0; color: var(--primaire); cursor: pointer; font: inherit; text-decoration: underline; }
 .info { background: var(--primaire-clair); color: var(--primaire); padding: 0.6rem 0.9rem; border-radius: var(--rayon); margin-top: 0; }
 @media (max-width: 720px) { .actions-entete input { width: 100%; } }
 </style>

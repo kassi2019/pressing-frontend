@@ -20,6 +20,19 @@ export const apiAuth = {
     avecMessage(http.brut.post('/auth/mot-de-passe', { ancienMotDePasse, nouveauMotDePasse })),
 }
 
+/** Profil de l'utilisateur connecté : nom, photo (chaque réponse = profil à jour) */
+export const apiProfil = {
+  modifier: (donnees) => avecMessage(http.brut.patch('/profil', donnees)),
+  changerPhoto: (fichier) => {
+    const formulaire = new FormData()
+    formulaire.append('photo', fichier, fichier.name || 'photo.jpg')
+    return avecMessage(http.brut.post('/profil/photo', formulaire, { timeout: 120000 }))
+  },
+  retirerPhoto: () => avecMessage(http.brut.delete('/profil/photo')),
+  /** Photo de profil d'un utilisateur (Blob), lue avec le jeton de connexion */
+  photo: (utilisateurId) => http.brut.get(`/profil/photo/${utilisateurId}`, { responseType: 'blob' }).then((r) => r.data),
+}
+
 export const apiTableauDeBord = {
   indicateurs: (agenceId) => http.get('/tableau-de-bord', { params: agenceId ? { agenceId } : {} }),
 }

@@ -18,7 +18,7 @@ const pagesDuMenu = ENTREES.map((e) => ({
   path: e.chemin.replace(/^\//, ''),
   name: e.nom,
   component: e.aVenir ? () => import('@/modules/commun/AVenir.vue') : e.composant,
-  meta: { titre: e.libelle, permissions: e.permissions, ecran: e.ecran, complet: !!e.complet, abonnement: !!e.abonnement },
+  meta: { titre: e.libelle, menu: e.nom, permissions: e.permissions, ecran: e.ecran, complet: !!e.complet, abonnement: !!e.abonnement },
 }))
 
 const routes = [
@@ -32,7 +32,7 @@ const routes = [
     path: '/',
     component: MainLayout,
     children: [
-      { path: '', name: 'accueil', redirect: () => ({ name: premierePageAccessible(store.getters['auth/permissions'], store.getters['auth/circuitSimple']) }) },
+      { path: '', name: 'accueil', redirect: () => ({ name: premierePageAccessible(store.getters['auth/permissions'], store.getters['auth/circuitSimple'], store.getters['auth/menus']) }) },
       ...pagesDuMenu,
       // Pages ouvertes depuis une liste (hors menu)
       {

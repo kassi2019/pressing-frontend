@@ -12,6 +12,11 @@
  *   - abonnement  : écran de gestion des abonnements (masqué tant que les
  *                   abonnements sont en veille, ABONNEMENTS_ACTIFS côté serveur).
  *
+ * Menus affectés à un utilisateur (écran Utilisateurs) : si le gérant a choisi
+ * ses menus, seuls ceux-là apparaissent. Les entrées des sections ci-dessous
+ * (sauf « Plateforme ») sont affectables : leur « nom » doit exister dans
+ * pressing-backend/src/common/menus.ts.
+ *
  * ➜ Quand un module est développé : retirer « aVenir: true » et indiquer le
  *   composant dans « composant ».
  * =============================================================================
@@ -80,15 +85,28 @@ export const MENU = [
 /** Toutes les entrées, à plat. */
 export const ENTREES = MENU.flatMap((s) => s.entrees)
 
+/** Sections dont les menus peuvent être affectés à un utilisateur */
+export const SECTIONS_AFFECTABLES = MENU.filter((s) => s.section !== 'Plateforme')
+/** Codes (nom) des menus affectables */
+export const CODES_MENUS_AFFECTABLES = SECTIONS_AFFECTABLES.flatMap((s) => s.entrees.map((e) => e.nom))
+
+/**
+ * Menu masqué par l'affectation de menus de l'utilisateur ?
+ * menus : liste affectée (null = menus selon les rôles).
+ */
+export const masqueParAffectation = (nom, menus) =>
+  Array.isArray(menus) && CODES_MENUS_AFFECTABLES.includes(nom) && !menus.includes(nom)
+
 /** Libellé d'une entrée selon le circuit du pressing. */
 export const libelleEntree = (e, circuitSimple) => (circuitSimple && e.libelleSimple) || e.libelle
 
 /**
  * Première page accessible (page d'accueil) pour une liste de permissions ;
- * en circuit simple, les écrans « complet » sont ignorés.
+ * en circuit simple, les écrans « complet » sont ignorés, ainsi que les menus
+ * non affectés à l'utilisateur (menus = null : selon les rôles).
  */
-export function premierePageAccessible(permissions, circuitSimple = false) {
-  const possibles = ENTREES.filter((e) => !(circuitSimple && e.complet))
+export function premierePageAccessible(permissions, circuitSimple = false, menus = null) {
+  const possibles = ENTREES.filter((e) => !(circuitSimple && e.complet) && !masqueParAffectation(e.nom, menus))
   const entree = possibles.find((e) => !e.aVenir && e.permissions.some((p) => permissions.includes(p)))
     || possibles.find((e) => e.permissions.some((p) => permissions.includes(p)))
   return entree ? entree.nom : 'profil'

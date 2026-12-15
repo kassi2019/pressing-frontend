@@ -13,6 +13,7 @@
  * =============================================================================
  */
 import { apiAuth } from '@/api'
+import { masqueParAffectation } from '@/config/menu'
 
 const CLE = 'pressing_session'
 
@@ -55,9 +56,12 @@ export default {
     /**
      * Page visible : permissions ET circuit (pages « complet » masquées en
      * circuit simple) ET abonnements (pages « abonnement » masquées en veille)
+     * ET menus affectés à l'utilisateur (meta.menu, ou nom d'une entrée du menu)
      */
+    menus: (state) => state.utilisateur?.menus ?? null,
     pageAccessible: (state, getters) => (meta = {}) =>
       getters.aUneDesPermissions(meta.permissions || [])
+      && !masqueParAffectation(meta.menu ?? meta.nom, getters.menus)
       && !(meta.complet && getters.circuitSimple)
       && !(meta.abonnement && !getters.abonnementsActifs),
     nomComplet: (state) => [state.utilisateur?.prenoms, state.utilisateur?.nom].filter(Boolean).join(' '),
