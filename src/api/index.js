@@ -96,7 +96,8 @@ export const apiCommandes = {
   annuler: (id, motif) => avecMessage(http.brut.post(`/commandes/${id}/annuler`, { motif })),
   /** referenceId : paiement (RECU_PAIEMENT) ou retrait (RECU_RETRAIT) */
   demanderImpression: (id, typeDocument, referenceId) => http.post(`/commandes/${id}/impressions`, { typeDocument, referenceId }),
-  resultatImpression: (id, statut) => http.patch(`/impressions/${id}`, { statut }),
+  /** extra : { demiFeuilleRestante } pour une imprimante A4 */
+  resultatImpression: (id, statut, extra = {}) => http.patch(`/impressions/${id}`, { statut, ...extra }),
   resoudreQr: (jeton) => http.get(`/qr/${jeton}`),
 }
 

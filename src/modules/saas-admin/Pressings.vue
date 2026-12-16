@@ -4,8 +4,8 @@
   =============================================================================
   Liste des pressings, état actif / suspendu, abonnement et échéance, limites.
   Création d'un pressing en 3 étapes (1. pressing, 2. agence et gérant,
-  3. circuit, essai, abonnement si actifs + récapitulatif), enregistrée en une fois. Changement de circuit
-  (SIMPLE / COMPLET), suspension (motif obligatoire), réactivation,
+  3. circuit, imprimante, essai, abonnement si actifs + récapitulatif), enregistrée en une fois. Changement de circuit
+  (SIMPLE / COMPLET) et d'imprimante des reçus (THERMIQUE / A4), suspension (motif obligatoire), réactivation,
   renouvellement. Abonnements en veille (ABONNEMENTS_ACTIFS) : formules,
   échéances et limites masquées.
   Période d'essai (facultative) : saisie à la création ; à son terme plus aucun
@@ -57,6 +57,13 @@ const CIRCUITS = [
 ]
 const libelleCircuit = (v) => CIRCUITS.find((c) => c.valeur === v)?.libelle || v
 
+/** Imprimante des reçus du pressing (réservé à l'administrateur de la plateforme) */
+const IMPRIMANTES = [
+  { valeur: 'THERMIQUE', libelle: 'Thermique', detail: 'Ticket sur rouleau 80 / 58 mm' },
+  { valeur: 'A4', libelle: 'A4', detail: 'Un reçu par demi-feuille A4, à découper' },
+]
+const libelleImprimante = (v) => IMPRIMANTES.find((i) => i.valeur === v)?.libelle || v
+
 const filtres = computed(() => {
   const r = recherche.value.trim().toLowerCase()
   return r ? pressings.value.filter((p) => [p.code, p.nom, p.telephone].some((v) => v?.toLowerCase().includes(r))) : pressings.value
@@ -79,7 +86,7 @@ function nouveauPressing() {
   succes.value = ''
   cree.value = null
   modale.value = {
-    code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '', modeCircuit: 'SIMPLE',
+    code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '', modeCircuit: 'SIMPLE', typeImprimante: 'THERMIQUE',
     formuleId: formules.value.find((f) => f.actif)?.id || '', finAbonnementLe: '',
     essai: false, finEssaiLe: dansJours(DUREE_ESSAI_DEFAUT),
     agence: { code: '', nom: '' },
@@ -133,6 +140,22 @@ async function changerCircuit(p) {
   try {
     await apiAdmin.modifierPressing(p.id, { modeCircuit: nouveau })
     store.dispatch('notifications/succes', `${p.nom} : circuit ${libelleCircuit(nouveau)}`)
+    await charger()
+  } catch (e) {
+    store.dispatch('notifications/erreur', messageErreur(e))
+  }
+}
+
+/** Changement d'imprimante des reçus (réservé à l'administrateur de la plateforme). */
+async function changerImprimante(p) {
+  const nouveau = p.typeImprimante === 'A4' ? 'THERMIQUE' : 'A4'
+  const detail = nouveau === 'A4'
+    ? "Ticket de dépôt et reçus sur une demi-feuille A4 (8 articles au plus par reçu), avec une ligne de découpe. La moitié du bas sert au client suivant."
+    : 'Ticket de dépôt et reçus sur rouleau thermique 80 / 58 mm (agent d\'impression ou fenêtre du navigateur).'
+  if (!(await confirmer(`Imprimante ${libelleImprimante(nouveau)} pour ${p.nom} ?`, detail, { bouton: `Passer en ${libelleImprimante(nouveau)}` }))) return
+  try {
+    await apiAdmin.modifierPressing(p.id, { typeImprimante: nouveau })
+    store.dispatch('notifications/succes', `${p.nom} : imprimante ${libelleImprimante(nouveau)}`)
     await charger()
   } catch (e) {
     store.dispatch('notifications/erreur', messageErreur(e))
@@ -247,7 +270,7 @@ const limites = limitesFormule
     <table>
       <thead>
         <tr>
-          <th>Code</th><th>Pressing</th><th>Circuit</th>
+          <th>Code</th><th>Pressing</th><th>Circuit</th><th>Imprimante</th>
           <template v-if="abos"><th>Formule</th><th>Échéance</th></template>
           <th>Agences</th><th>Utilisateurs</th><th>Commandes du mois</th><th>État</th><th>Essai</th><th></th>
         </tr>
@@ -259,6 +282,10 @@ const limites = limitesFormule
           <td>
             <span class="badge" :class="p.modeCircuit === 'SIMPLE' ? 'bleu' : 'vert'">{{ libelleCircuit(p.modeCircuit) }}</span>
             <button class="lien" type="button" @click="changerCircuit(p)">Changer</button>
+          </td>
+          <td>
+            <span class="badge" :class="p.typeImprimante === 'A4' ? 'orange' : 'bleu'">{{ libelleImprimante(p.typeImprimante) }}</span>
+            <button class="lien" type="button" @click="changerImprimante(p)">Changer</button>
           </td>
           <template v-if="abos">
             <td>{{ p.abonnement?.formule?.libelle || '—' }}</td>
@@ -288,7 +315,7 @@ const limites = limitesFormule
             <button v-else class="btn succes petit" @click="reactiver(p)">Réactiver</button>
           </td>
         </tr>
-        <tr v-if="filtres.length === 0"><td :colspan="abos ? 11 : 9" class="vide">Aucun pressing.</td></tr>
+        <tr v-if="filtres.length === 0"><td :colspan="abos ? 12 : 10" class="vide">Aucun pressing.</td></tr>
       </tbody>
     </table>
   </div>
@@ -360,6 +387,14 @@ const limites = limitesFormule
           <label v-for="ci in CIRCUITS" :key="ci.valeur" class="circuit" :class="{ actif: modale.modeCircuit === ci.valeur }">
             <input v-model="modale.modeCircuit" type="radio" name="modeCircuit" :value="ci.valeur" />
             <span><strong>{{ ci.libelle }}</strong> <span class="doux">{{ ci.etapes }}</span></span>
+          </label>
+        </div>
+
+        <h3>Imprimante des reçus</h3>
+        <div class="circuits" role="radiogroup" aria-label="Imprimante des reçus">
+          <label v-for="im in IMPRIMANTES" :key="im.valeur" class="circuit" :class="{ actif: modale.typeImprimante === im.valeur }">
+            <input v-model="modale.typeImprimante" type="radio" name="typeImprimante" :value="im.valeur" />
+            <span><strong>{{ im.libelle }}</strong> <span class="doux">{{ im.detail }}</span></span>
           </label>
         </div>
 

@@ -17,6 +17,12 @@
   Imprimante de ce poste), ils partent directement en ESC/POS, sans fenêtre
   (comme l'application de la pharmacie : rapide et net). Sinon, fenêtre
   d'impression du navigateur. Les étiquettes passent toujours par le navigateur.
+  IMPRIMANTE A4 (réglage du pressing, choisi par l'administrateur) : ticket et
+  reçus s'impriment sur une DEMI-FEUILLE A4 (voir components/RecuDemiA4.vue,
+  utils/recuA4.js), 8 lignes d'articles au plus par reçu. Feuille neuve : reçu
+  en haut, ligne de découpe, la moitié du bas est gardée pour le client suivant
+  (mémorisé par agence) ; la fois suivante, on propose d'imprimer sur cette
+  demi-feuille (format A5). Pas d'agent ESC/POS dans ce cas.
   =============================================================================
 -->
 <script setup>
@@ -31,6 +37,8 @@ import { etatAgent, imprimanteEnregistree, imprimerOctets, IMPRIMANTE_NON_ENREGI
 import { versEscPos } from '@/utils/escpos'
 import { colonnesPapier, lignesDocument } from '@/utils/ticketsPressing'
 import Icone from '@/components/Icone.vue'
+import RecuDemiA4 from '@/components/RecuDemiA4.vue'
+import { decouperEnRecus, feuillesA4, lignesDepot, lignesRetrait, resteDemiFeuille } from '@/utils/recuA4'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,13 +55,15 @@ const estEtiquettes = document_ === 'etiquettes'
 const estRecu = document_ === 'recu'
 const estRetrait = document_ === 'retrait'
 
-const etat = ref('chargement') // chargement | confirmation | termine | erreur
+const etat = ref('chargement') // chargement | choix-support (A4) | apercu | confirmation | termine | erreur
 const erreur = ref('')
 const impression = ref(null)
 const commande = ref(null)
 const images = ref({}) // jeton → image du QR
 const enCours = ref(false)
 const parAgent = ref(false) // dernier envoi fait par l'agent d'impression (pas de fenêtre)
+/** Imprimante A4 : 'A4' (feuille neuve, reçu en haut) | 'A5' (demi-feuille restante) */
+const support = ref('A4')
 
 // --- Format de page (thermique 80 mm ou étiquette 50 × 30 mm) ---
 const stylePage = document.createElement('style')
@@ -68,7 +78,7 @@ const ticket = ref(null)
  * pilotes POS-80), que Windows transforme en une énorme image : impression très lente.
  */
 function ajusterHauteurPage() {
-  if (estEtiquettes || !ticket.value) return
+  if (estEtiquettes || estA4.value || !ticket.value) return
   const mm = Math.ceil((ticket.value.getBoundingClientRect().height * 25.4) / 96) + 4
   stylePage.textContent = `@page { size: 80mm ${mm}mm; margin: 0; }`
 }
@@ -83,14 +93,16 @@ async function lancer() {
   erreur.value = ''
   try {
     // Agent d'impression sur ce PC ? (réponse immédiate s'il est absent)
-    const agent = estEtiquettes ? null : await etatAgent()
+    // Imprimante A4 : pas d'agent ESC/POS (thermique uniquement)
+    const thermique = store.getters['auth/typeImprimante'] !== 'A4'
+    const agent = estEtiquettes || !thermique ? null : await etatAgent()
     if (agent && !imprimanteEnregistree(agent.configuration)) throw new Error(IMPRIMANTE_NON_ENREGISTREE)
 
     const r = await apiCommandes.demanderImpression(id, typeDocument, reference)
     impression.value = r.impression
     commande.value = r.commande
 
-    if (agent) {
+    if (agent && !estA4.value) {
       parAgent.value = true
       try {
         const c = agent.configuration
@@ -107,19 +119,47 @@ async function lancer() {
     const jetons = estTicket ? [r.commande.jeton] : estEtiquettes ? r.commande.vetements.filter((v) => v.statut !== 'CANCELLED').map((v) => v.jeton) : []
     const liste = await Promise.all(jetons.filter(Boolean).map(async (j) => [j, await QRCode.toDataURL(urlQr(j), { margin: 0, width: 300, errorCorrectionLevel: 'M' })]))
     images.value = Object.fromEntries(liste)
-    etat.value = 'apercu'
-    await nextTick()
-    // Le QR (image) doit être affiché pour que la hauteur mesurée soit la bonne
-    await Promise.all([...document.querySelectorAll('.ticket img')].map((i) => i.decode?.().catch(() => {})))
-    ajusterHauteurPage()
-    window.addEventListener('afterprint', apresImpression, { once: true })
-    window.print()
+    if (estA4.value) {
+      // Demi-feuille restante dans cette agence et reçu sur une seule moitié : on demande
+      if (r.commande.agence.demiFeuilleDisponible && recusA4.value.length === 1) {
+        support.value = 'A5'
+        etat.value = 'choix-support'
+        return
+      }
+      support.value = 'A4'
+    }
+    await imprimerNavigateur()
   } catch (e) {
     erreur.value = messageErreur(e)
     etat.value = 'erreur'
   }
 }
 onMounted(lancer)
+
+/** Affiche le document puis ouvre la fenêtre d'impression du navigateur. */
+async function imprimerNavigateur() {
+  if (estA4.value) {
+    stylePage.textContent = support.value === 'A5'
+      ? '@page { size: A5 landscape; margin: 0; }'
+      : '@page { size: A4 portrait; margin: 0; }'
+  }
+  etat.value = 'apercu'
+  await nextTick()
+  // Images (QR, logo) affichées avant la mesure et l'impression
+  await Promise.all([...document.querySelectorAll('.ticket img, .feuille img')].map((i) => i.decode?.().catch(() => {})))
+  ajusterHauteurPage()
+  window.addEventListener('afterprint', apresImpression, { once: true })
+  window.print()
+}
+
+/** Choix du caissier (imprimante A4, demi-feuille disponible) */
+function choisirSupport(choix) {
+  support.value = choix
+  imprimerNavigateur().catch((e) => {
+    erreur.value = messageErreur(e)
+    etat.value = 'erreur'
+  })
+}
 
 function apresImpression() {
   if (etat.value === 'apercu') etat.value = 'confirmation'
@@ -128,7 +168,12 @@ function apresImpression() {
 async function confirmer(sortie) {
   enCours.value = true
   try {
-    await apiCommandes.resultatImpression(impression.value.id, sortie ? 'IMPRIME' : 'ECHEC')
+    // Imprimante A4 : la moitié du bas reste-t-elle libre pour le client suivant ?
+    const extra = sortie && estA4.value && !parAgent.value
+      ? { demiFeuilleRestante: support.value === 'A4' && resteDemiFeuille(recusA4.value.length) }
+      : {}
+    await apiCommandes.resultatImpression(impression.value.id, sortie ? 'IMPRIME' : 'ECHEC', extra)
+    if (sortie && extra.demiFeuilleRestante) store.dispatch('notifications/info', 'Gardez la moitié du bas de la feuille : elle servira pour le prochain reçu.')
     if (!sortie) await lancer()
     else if (estTicket && route.query.suite === 'reception') {
       // Nouvelle commande : retour direct au formulaire pour le client suivant
@@ -186,6 +231,19 @@ const nonRetires = computed(() => (commande.value?.vetements || []).filter((v) =
 const numeroRecu = (n) => String(n).padStart(6, '0')
 const titreDocument = TITRES[document_]
 
+// --- Imprimante A4 : reçus sur demi-feuille, 8 lignes au plus par reçu ---
+const estA4 = computed(() => !estEtiquettes && commande.value?.pressing?.typeImprimante === 'A4')
+const documentA4 = estTicket ? 'ticket' : estRecu ? 'recu' : 'retrait'
+const recusA4 = computed(() => {
+  if (!estA4.value) return []
+  if (estTicket) return decouperEnRecus(lignesDepot(commande.value))
+  if (estRetrait) return decouperEnRecus(lignesRetrait(retrait.value))
+  return [[]]
+})
+/** Feuilles imprimées : A4 = deux reçus par feuille ; A5 = un seul reçu */
+const feuilles = computed(() => (support.value === 'A5' ? [recusA4.value] : feuillesA4(recusA4.value)))
+const numeroDansCommande = (f, i) => (support.value === 'A5' ? 1 : f * 2 + i + 1)
+
 const allerA = (destination) => router.push(destination)
 </script>
 
@@ -230,8 +288,45 @@ const allerA = (destination) => router.push(destination)
       </div>
     </div>
 
+    <!-- Imprimante A4 : feuille neuve ou demi-feuille restante ? -->
+    <div v-if="etat === 'choix-support'" class="carte confirmation choix no-print" role="dialog" aria-label="Choisir le papier">
+      <h2>Sur quel papier imprimer ?</h2>
+      <p class="doux">Une demi-feuille reste du reçu précédent de cette agence.</p>
+      <div class="supports">
+        <button class="support" :class="{ actif: support === 'A5' }" type="button" @click="choisirSupport('A5')">
+          <span class="schema demi" aria-hidden="true"><span class="zone"></span></span>
+          <strong>Demi-feuille restante</strong>
+          <span class="doux">Mettez la demi-feuille dans le bac (format A5).</span>
+        </button>
+        <button class="support" :class="{ actif: support === 'A4' }" type="button" @click="choisirSupport('A4')">
+          <span class="schema entiere" aria-hidden="true"><span class="zone"></span><span class="ciseaux">✂</span></span>
+          <strong>Feuille A4 neuve</strong>
+          <span class="doux">Reçu en haut ; gardez la moitié du bas.</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===================== IMPRIMANTE A4 : reçus sur demi-feuille ===================== -->
+    <div v-if="commande && estA4 && ['apercu', 'confirmation', 'termine'].includes(etat)" class="feuilles">
+      <section v-for="(feuille, f) in feuilles" :key="f" class="feuille" :class="support === 'A5' ? 'a5' : 'a4'">
+        <template v-for="(lignesRecu, i) in feuille" :key="i">
+          <div class="demi">
+            <RecuDemiA4
+              :document="documentA4" :commande="commande" :impression="impression" :paiement="paiement" :retrait="retrait"
+              :lignes="lignesRecu" :page="numeroDansCommande(f, i)" :pages="recusA4.length"
+              :qr="images[commande.jeton] || ''" :situation="situationRecu" :non-retires="nonRetires" />
+          </div>
+        </template>
+        <!-- Ligne de découpe entre les deux moitiés (feuille A4) -->
+        <div v-if="support === 'A4'" class="decoupe" aria-hidden="true"><span>✂</span></div>
+        <div v-if="support === 'A4' && feuille.length === 1" class="demi libre no-print">
+          <span>Moitié libre — à garder pour le prochain client</span>
+        </div>
+      </section>
+    </div>
+
     <!-- ===================== TICKET 80 mm ===================== -->
-    <article v-if="commande && estTicket && etat !== 'chargement'" ref="ticket" class="ticket">
+    <article v-if="commande && estTicket && !estA4 && etat !== 'chargement'" ref="ticket" class="ticket">
       <header>
         <img v-if="commande.pressing.logoUrl" :src="commande.pressing.logoUrl" alt="" class="logo" />
         <h1>{{ commande.pressing.nom }}</h1>
@@ -286,7 +381,7 @@ const allerA = (destination) => router.push(destination)
     </article>
 
     <!-- ===================== REÇUS 80 mm (paiement, retrait) ===================== -->
-    <article v-if="commande && (paiement || retrait) && etat !== 'chargement'" ref="ticket" class="ticket">
+    <article v-if="commande && (paiement || retrait) && !estA4 && etat !== 'chargement'" ref="ticket" class="ticket">
       <header>
         <img v-if="commande.pressing.logoUrl" :src="commande.pressing.logoUrl" alt="" class="logo" />
         <h1>{{ commande.pressing.nom }}</h1>
@@ -375,6 +470,34 @@ const allerA = (destination) => router.push(destination)
 .confirmation h2 { display: flex; align-items: center; justify-content: center; gap: 0.5rem; margin-bottom: 0.4rem; }
 .boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 1rem; }
 
+/* Choix du papier (imprimante A4) */
+.choix { max-width: 560px; }
+.supports { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 1rem; }
+.support {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 1rem 0.75rem; cursor: pointer;
+  background: #fff; border: 1px solid var(--bordure); border-radius: var(--rayon); font: inherit; text-align: center;
+}
+.support:hover { border-color: var(--primaire); }
+.support.actif { border-color: var(--primaire); box-shadow: 0 0 0 2px var(--primaire); }
+.schema { position: relative; display: block; width: 56px; border: 1.5px solid #64748b; border-radius: 3px; background: #fff; margin-bottom: 0.3rem; }
+.schema.entiere { height: 78px; }
+.schema.demi { height: 39px; margin-top: 39px; }
+.schema .zone { position: absolute; inset: 5px 6px auto; height: 26px; background: var(--primaire-clair, #dbeafe); border: 1px solid var(--primaire); border-radius: 2px; }
+.schema.entiere::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; border-top: 1.5px dashed #64748b; }
+.schema .ciseaux { position: absolute; left: -14px; top: calc(50% - 9px); font-size: 12px; color: #64748b; }
+@media (max-width: 520px) { .supports { grid-template-columns: 1fr; } }
+
+/* Feuilles A4 / demi-feuilles A5 (aperçu à l'écran, puis impression) */
+.feuilles { display: flex; flex-direction: column; align-items: center; gap: 1rem; overflow-x: auto; }
+.feuille { position: relative; width: 210mm; background: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / 0.15); overflow: hidden; flex: none; }
+.feuille.a4 { height: 297mm; }
+.feuille.a5 { height: 148mm; }
+.feuille .demi { height: 148.5mm; }
+.feuille.a5 .demi { height: 148mm; }
+.feuille .demi.libre { display: grid; place-items: center; color: #94a3b8; font-size: 0.9rem; font-style: italic; background: repeating-linear-gradient(-45deg, #fff, #fff 8px, #f8fafc 8px, #f8fafc 16px); }
+.decoupe { position: absolute; left: 0; right: 0; top: 148.5mm; border-top: 0.3mm dashed #555; height: 0; }
+.decoupe span { position: absolute; left: 5mm; top: -2.6mm; font-size: 11pt; line-height: 1; background: #fff; padding: 0 1mm; color: #333; }
+
 /* Ticket : 72 mm imprimables sur un rouleau de 80 mm */
 .ticket {
   width: 72mm; margin: 0 auto; padding: 4mm 3mm; background: #fff; color: #000; box-shadow: 0 6px 24px rgb(0 0 0 / 0.15);
@@ -416,6 +539,9 @@ const allerA = (destination) => router.push(destination)
   .no-print { display: none !important; }
   .page-impression { background: none; padding: 0; min-height: 0; }
   .ticket { box-shadow: none; margin: 0; }
+  .feuilles { display: block; overflow: visible; }
+  .feuille { box-shadow: none; margin: 0; break-after: page; page-break-after: always; }
+  .feuille:last-child { break-after: auto; page-break-after: auto; }
   .etiquettes { display: block; }
   .etiquette { box-shadow: none; break-after: page; page-break-after: always; }
   .etiquette:last-child { break-after: auto; page-break-after: auto; }

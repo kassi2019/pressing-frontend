@@ -46,7 +46,7 @@ async function charger() {
   try {
     pressing.value = await apiParametres.monPressing()
     // Circuit changé par l'administrateur depuis la dernière connexion : menu mis à jour
-    if (pressing.value.modeCircuit !== store.getters['auth/modeCircuit']) store.dispatch('auth/rafraichirProfil')
+    if (pressing.value.modeCircuit !== store.getters['auth/modeCircuit'] || pressing.value.typeImprimante !== store.getters['auth/typeImprimante']) store.dispatch('auth/rafraichirProfil')
     form.value = Object.fromEntries(CHAMPS.map((c) => [c, pressing.value[c] ?? (typeof pressing.value[c] === 'boolean' ? false : '')]))
   } catch (e) {
     erreur.value = messageErreur(e)
@@ -118,6 +118,21 @@ async function enregistrer() {
         </span>
       </div>
       <p class="aide">S'applique à tout le pressing (agences, utilisateurs, web et mobile). Pour changer de circuit, contactez l'administrateur de la plateforme.</p>
+    </section>
+
+    <section class="carte">
+      <h2>Imprimante des reçus</h2>
+      <div class="circuit actif">
+        <span v-if="pressing.typeImprimante === 'A4'">
+          <strong>Imprimante A4</strong>
+          <span class="doux detail">Un reçu par demi-feuille A4, 8 articles au plus. Coupez sur la ligne ✂ et gardez la moitié du bas pour le client suivant : l'application proposera de l'utiliser.</span>
+        </span>
+        <span v-else>
+          <strong>Imprimante thermique</strong>
+          <span class="doux detail">Ticket sur rouleau 80 / 58 mm.</span>
+        </span>
+      </div>
+      <p class="aide">Pour changer d'imprimante, contactez l'administrateur de la plateforme.</p>
     </section>
 
     <section class="carte">

@@ -50,6 +50,8 @@ export default {
     agenceCourante: (state, getters) => getters.agences.find((a) => a.id === state.agenceId) || null,
     /** Circuit du pressing : SIMPLE (dépôt → retrait) ou COMPLET (avec atelier) */
     modeCircuit: (state) => state.utilisateur?.pressing?.modeCircuit || 'COMPLET',
+    /** Imprimante des reçus du pressing : THERMIQUE | A4 */
+    typeImprimante: (state) => state.utilisateur?.pressing?.typeImprimante || 'THERMIQUE',
     circuitSimple: (state, getters) => !!state.utilisateur?.pressing && getters.modeCircuit === 'SIMPLE',
     /** Gestion des abonnements activée sur la plateforme (sinon en veille) */
     abonnementsActifs: (state) => !!state.utilisateur?.abonnementsActifs,
