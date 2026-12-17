@@ -7,9 +7,9 @@
  * =============================================================================
  */
 
-/** Durées proposées à la création d'un pressing (en jours). */
-export const DUREES_ESSAI = [7, 14, 30]
-export const DUREE_ESSAI_DEFAUT = 14
+/** Durées proposées à la création d'un pressing (en jours) ; 15 jours = offre commerciale. */
+export const DUREES_ESSAI = [7, 15, 30]
+export const DUREE_ESSAI_DEFAUT = 15
 
 const UN_JOUR = 24 * 3600 * 1000
 

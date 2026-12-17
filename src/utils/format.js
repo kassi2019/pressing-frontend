@@ -108,6 +108,21 @@ export function couleurStatut(code) {
 // -----------------------------------------------------------------------------
 export const limite = (valeur) => (valeur == null ? 'illimité' : new Intl.NumberFormat('fr-FR').format(valeur).replace(/ /g, ' '))
 
+/** Période d'abonnement : « mois », « 2 mois » */
+export const periode = (dureeMois) => (dureeMois > 1 ? `${dureeMois} mois` : 'mois')
+
+/** « 25 000 F / 2 mois » */
+export const prixAbonnement = (f) => (f ? `${montant(f.prixAbonnement)} / ${periode(f.dureeMois)}` : '—')
+
+/** Date (AAAA-MM-JJ) `mois` mois après `jour` (AAAA-MM-JJ), la veille : fin d'une période d'abonnement. */
+export function finDePeriode(jour, mois) {
+  if (!jour || !mois) return ''
+  const d = new Date(`${jour}T00:00:00Z`)
+  d.setUTCMonth(d.getUTCMonth() + mois)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
 /** « 3 agences · 20 utilisateurs · commandes illimitées » */
 export function limitesFormule(f) {
   if (!f) return '—'

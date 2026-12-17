@@ -2,8 +2,10 @@
   =============================================================================
   E15 — FORMULES D'ABONNEMENT (forfaits de la plateforme)
   =============================================================================
-  Prix mensuel et limites : agences actives, utilisateurs actifs, commandes
-  par mois (case vide = illimité).
+  Offre commerciale : frais d'acquisition (payés une fois), prix d'une
+  période d'abonnement et sa durée (2 mois), fonctionnalités incluses
+  (utils/fonctionnalites.js), limites : agences actives, utilisateurs actifs,
+  commandes par mois (case vide = illimité).
   Modifier une formule ne change pas les abonnements en cours : leurs
   conditions ont été copiées à la souscription. La nouvelle version vaut pour
   les prochaines souscriptions et les renouvellements.
@@ -15,7 +17,8 @@ import { useStore } from 'vuex'
 import { apiAdmin } from '@/api'
 import { messageErreur } from '@/api/http'
 import { confirmer } from '@/utils/alertes'
-import { limite, montant } from '@/utils/format'
+import { limite, montant, prixAbonnement } from '@/utils/format'
+import { FONCTIONNALITES, FONCTIONNALITES_DE_BASE, libelleFonctionnalite } from '@/utils/fonctionnalites'
 import FenetreModale from '@/components/FenetreModale.vue'
 import Icone from '@/components/Icone.vue'
 
@@ -57,9 +60,12 @@ function ouvrir(f = null) {
     nbAbonnes: f?.nbAbonnes ?? 0,
     code: f?.code || '',
     libelle: f?.libelle || '',
-    prixMensuel: f ? Number(f.prixMensuel) : '',
+    fraisAcquisition: f ? Number(f.fraisAcquisition) : '',
+    prixAbonnement: f ? Number(f.prixAbonnement) : '',
+    dureeMois: f?.dureeMois ?? 2,
+    fonctionnalites: f ? [...f.fonctionnalites] : [],
     maxAgences: champ(f ? f.maxAgences : 1),
-    maxUtilisateurs: champ(f ? f.maxUtilisateurs : 5),
+    maxUtilisateurs: champ(f?.maxUtilisateurs),
     maxCommandesParMois: champ(f?.maxCommandesParMois),
   }
 }
@@ -70,7 +76,10 @@ async function enregistrer() {
   const { id, code, ...reste } = modale.value
   const donnees = {
     libelle: reste.libelle,
-    prixMensuel: Number(reste.prixMensuel),
+    fraisAcquisition: Number(reste.fraisAcquisition),
+    prixAbonnement: Number(reste.prixAbonnement),
+    dureeMois: Number(reste.dureeMois),
+    fonctionnalites: reste.fonctionnalites,
     maxAgences: entierOuIllimite(reste.maxAgences),
     maxUtilisateurs: entierOuIllimite(reste.maxUtilisateurs),
     maxCommandesParMois: entierOuIllimite(reste.maxCommandesParMois),
@@ -108,7 +117,7 @@ async function basculer(f) {
   <div class="page-entete">
     <div>
       <h1>Formules d'abonnement</h1>
-      <p>Prix et limites proposés aux pressings. Une modification ne touche pas les abonnements en cours.</p>
+      <p>Frais d'acquisition, abonnement, fonctionnalités et limites proposés aux pressings. Une modification ne touche pas les abonnements en cours.</p>
     </div>
     <button class="btn" type="button" @click="ouvrir()"><Icone nom="plus" /> Nouvelle formule</button>
   </div>
@@ -116,13 +125,18 @@ async function basculer(f) {
   <div class="tableau-conteneur">
     <table>
       <thead>
-        <tr><th>Code</th><th>Formule</th><th class="d">Prix / mois</th><th class="d">Agences</th><th class="d">Utilisateurs</th><th class="d">Commandes / mois</th><th class="d">Abonnés</th><th>État</th><th></th></tr>
+        <tr><th>Code</th><th>Formule</th><th class="d">Acquisition</th><th class="d">Abonnement</th><th>Fonctionnalités</th><th class="d">Agences</th><th class="d">Utilisateurs</th><th class="d">Commandes / mois</th><th class="d">Abonnés</th><th>État</th><th></th></tr>
       </thead>
       <tbody>
         <tr v-for="f in formules" :key="f.id" :class="{ inactif: !f.actif }">
           <td class="mono">{{ f.code }}</td>
           <td><strong>{{ f.libelle }}</strong></td>
-          <td class="d">{{ montant(f.prixMensuel) }}</td>
+          <td class="d">{{ montant(f.fraisAcquisition) }}</td>
+          <td class="d">{{ prixAbonnement(f) }}</td>
+          <td class="fonc">
+            <span class="doux">Base</span>
+            <span v-for="c in f.fonctionnalites" :key="c" class="badge" :title="libelleFonctionnalite(c)">{{ libelleFonctionnalite(c) }}</span>
+          </td>
           <td class="d">{{ limite(f.maxAgences) }}</td>
           <td class="d">{{ limite(f.maxUtilisateurs) }}</td>
           <td class="d">{{ limite(f.maxCommandesParMois) }}</td>
@@ -133,7 +147,7 @@ async function basculer(f) {
             <button class="btn secondaire petit" type="button" @click="basculer(f)">{{ f.actif ? 'Désactiver' : 'Réactiver' }}</button>
           </td>
         </tr>
-        <tr v-if="!chargement && formules.length === 0"><td colspan="9" class="vide">Aucune formule.</td></tr>
+        <tr v-if="!chargement && formules.length === 0"><td colspan="11" class="vide">Aucune formule.</td></tr>
       </tbody>
     </table>
   </div>
@@ -154,10 +168,32 @@ async function basculer(f) {
         </div>
         <div class="champ"><label for="f-libelle">Libellé *</label><input id="f-libelle" v-model="modale.libelle" required maxlength="120" placeholder="Essentiel" /></div>
       </div>
-      <div class="champ">
-        <label for="f-prix">Prix mensuel (F CFA) *</label>
-        <input id="f-prix" v-model.number="modale.prixMensuel" type="number" min="0" step="500" required />
+      <div class="grille-3">
+        <div class="champ">
+          <label for="f-frais">Frais d'acquisition (F CFA) *</label>
+          <input id="f-frais" v-model.number="modale.fraisAcquisition" type="number" min="0" step="500" required />
+          <p class="aide">Payés une fois, à la 1re souscription.</p>
+        </div>
+        <div class="champ">
+          <label for="f-prix">Abonnement (F CFA) *</label>
+          <input id="f-prix" v-model.number="modale.prixAbonnement" type="number" min="0" step="500" required />
+          <p class="aide">Prix d'une période.</p>
+        </div>
+        <div class="champ">
+          <label for="f-duree">Période (mois) *</label>
+          <input id="f-duree" v-model.number="modale.dureeMois" type="number" min="1" max="24" step="1" required />
+          <p class="aide">2 = tous les deux mois.</p>
+        </div>
       </div>
+      <fieldset class="limites">
+        <legend>Fonctionnalités incluses</legend>
+        <p class="aide">Toujours incluses : {{ FONCTIONNALITES_DE_BASE.join(' · ') }}.</p>
+        <label v-for="fo in FONCTIONNALITES" :key="fo.code" class="case">
+          <input v-model="modale.fonctionnalites" type="checkbox" :value="fo.code" />
+          <span>{{ fo.libelle }}</span>
+        </label>
+        <p class="aide">Plusieurs agences : laisser « Agences actives » vide ci-dessous.</p>
+      </fieldset>
       <fieldset class="limites">
         <legend>Limites <span class="doux">(laisser vide = illimité)</span></legend>
         <div class="grille-3">
@@ -179,4 +215,7 @@ th.d, td.d { text-align: right; white-space: nowrap; }
 .info { background: var(--primaire-clair); color: var(--primaire-fonce); padding: 0.7rem 0.9rem; border-radius: var(--rayon); margin: 0 0 1rem; }
 .limites { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.75rem 1rem 0; margin: 0; }
 .limites legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
+.limites + .limites { margin-top: 1rem; }
+.fonc { max-width: 22rem; }
+.fonc .badge { margin: 0 0 0.2rem 0.3rem; white-space: normal; }
 </style>

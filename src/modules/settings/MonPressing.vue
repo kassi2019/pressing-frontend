@@ -9,7 +9,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { apiParametres } from '@/api'
 import { messageErreur } from '@/api/http'
-import { date, libelleStatut, limite } from '@/utils/format'
+import { date, libelleStatut, limite, prixAbonnement } from '@/utils/format'
+import { FONCTIONNALITES, FONCTIONNALITES_DE_BASE } from '@/utils/fonctionnalites'
 
 const store = useStore()
 const pressing = ref(null)
@@ -24,6 +25,12 @@ const utilisation = computed(() => {
     { libelle: 'Utilisateurs actifs', valeur: u.utilisateurs, max: f?.maxUtilisateurs ?? null },
     { libelle: 'Commandes ce mois-ci', valeur: u.commandesDuMois, max: f?.maxCommandesParMois ?? null },
   ]
+})
+/** Fonctionnalités optionnelles : incluses dans le forfait ou non */
+const optionnelles = computed(() => {
+  const incluses = pressing.value?.formule?.fonctionnalites
+  if (!incluses) return []
+  return FONCTIONNALITES.map((f) => ({ ...f, incluse: incluses.includes(f.code) }))
 })
 const form = ref({})
 const erreur = ref('')
@@ -86,6 +93,7 @@ async function enregistrer() {
       <span class="badge" :class="pressing.statut === 'ACTIF' ? 'vert' : 'orange'">{{ libelleStatut(pressing.statut) }}</span>
       <span class="doux">
         Formule <strong>{{ pressing.formule?.libelle || pressing.dernierAbonnement?.formule?.libelle || '—' }}</strong>
+        <template v-if="pressing.formule"> · {{ prixAbonnement(pressing.formule) }}</template>
         <template v-if="pressing.dernierAbonnement?.finLe"> · jusqu'au {{ date(pressing.dernierAbonnement.finLe) }}</template>
       </span>
     </div>
@@ -106,6 +114,21 @@ async function enregistrer() {
       <p v-if="u.max != null && u.valeur >= u.max" class="alerte-limite">Limite atteinte</p>
       <p v-else-if="u.max != null && u.valeur / u.max >= 0.9" class="alerte-limite">Limite presque atteinte</p>
     </div>
+  </section>
+
+  <!-- Fonctionnalités du forfait (offre commerciale) -->
+  <section v-if="pressing?.abonnementsActifs && optionnelles.length" class="carte forfait" aria-label="Fonctionnalités du forfait">
+    <h2>Fonctionnalités de votre forfait</h2>
+    <ul>
+      <li v-for="f in FONCTIONNALITES_DE_BASE" :key="f" class="incluse">{{ f }}</li>
+      <li v-for="f in optionnelles" :key="f.code" :class="f.incluse ? 'incluse' : 'exclue'">
+        {{ f.libelle }}<span v-if="!f.incluse" class="doux"> — forfait supérieur</span>
+      </li>
+      <li :class="pressing.formule.maxAgences == null ? 'incluse' : 'exclue'">
+        Gestion de plusieurs agences<span v-if="pressing.formule.maxAgences != null" class="doux"> — forfait Premium</span>
+      </li>
+    </ul>
+    <p class="doux">Pour changer de forfait, contactez le support.</p>
   </section>
 
   <form v-if="pressing" @submit.prevent="enregistrer">
@@ -186,6 +209,13 @@ async function enregistrer() {
 .barre span.presque { background: var(--alerte); }
 .alerte-limite { margin: 0.35rem 0 0; font-size: 0.82rem; font-weight: 600; color: var(--alerte); }
 @media (max-width: 720px) { .utilisation { grid-template-columns: 1fr; gap: 1rem; } }
+.forfait h2 { font-size: 1rem; margin: 0 0 0.75rem; }
+.forfait ul { list-style: none; padding: 0; margin: 0 0 0.75rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 1.5rem; }
+.forfait li::before { display: inline-block; width: 1.2rem; font-weight: 700; }
+.forfait li.incluse::before { content: '✓'; color: var(--succes, #15803d); }
+.forfait li.exclue { color: var(--texte-doux, #6b7280); }
+.forfait li.exclue::before { content: '–'; }
+@media (max-width: 720px) { .forfait ul { grid-template-columns: 1fr; } }
 .abonnement { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .pied { display: flex; justify-content: flex-end; margin-top: 1rem; }
 .conditions { font-family: inherit; line-height: 1.45; }

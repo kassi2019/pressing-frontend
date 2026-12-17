@@ -14,12 +14,12 @@
   =============================================================================
 -->
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { apiAdmin } from '@/api'
 import { messageErreur } from '@/api/http'
 import { confirmer, demanderTexte } from '@/utils/alertes'
-import { date, libelleStatut, limite, limitesFormule, montant } from '@/utils/format'
+import { date, finDePeriode, libelleStatut, limite, limitesFormule, montant, prixAbonnement } from '@/utils/format'
 import { DUREE_ESSAI_DEFAUT, DUREES_ESSAI, dansJours, finDeJournee, joursRestantsEssai, libelleEssai } from '@/utils/essai'
 import FenetreModale from '@/components/FenetreModale.vue'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
@@ -87,12 +87,29 @@ function nouveauPressing() {
   cree.value = null
   modale.value = {
     code: '', nom: '', raisonSociale: '', telephone: '', email: '', adresse: '', modeCircuit: 'SIMPLE', typeImprimante: 'THERMIQUE',
-    formuleId: formules.value.find((f) => f.actif)?.id || '', finAbonnementLe: '',
+    formuleId: '', finAbonnementLe: '', fraisAcquisition: '',
     essai: false, finEssaiLe: dansJours(DUREE_ESSAI_DEFAUT),
     agence: { code: '', nom: '' },
     gerant: { nom: '', prenoms: '', telephone: '', email: '', motDePasse: '' },
   }
+  modale.value.formuleId = formules.value.find((f) => f.actif)?.id || ''
 }
+
+const formule = (id) => formules.value.find((f) => f.id === id)
+
+// Formule choisie à la création : frais d'acquisition et fin de la 1re période proposés
+watch(() => modale.value?.formuleId, (id) => {
+  const f = formule(id)
+  if (!f || !modale.value) return
+  modale.value.fraisAcquisition = Number(f.fraisAcquisition)
+  modale.value.finAbonnementLe = finDePeriode(aujourdhui(), f.dureeMois)
+})
+
+// Renouvellement : la fin suit la formule et la date de début (modifiable ensuite)
+watch(() => [modaleAbonnement.value?.formuleId, modaleAbonnement.value?.debutLe], ([id, debut]) => {
+  const f = formule(id)
+  if (f && modaleAbonnement.value) modaleAbonnement.value.finLe = finDePeriode(debut, f.dureeMois)
+})
 
 /** Retire les champs texte vides (le backend les refuse s'ils sont mal formés). */
 const nettoyer = (objet) => Object.fromEntries(Object.entries(objet).filter(([, v]) => v !== '' && v !== null))
@@ -116,6 +133,7 @@ async function creer() {
   if (!abos.value) {
     delete donnees.formuleId
     delete donnees.finAbonnementLe
+    delete donnees.fraisAcquisition
   }
   if (donnees.finAbonnementLe) donnees.finAbonnementLe = new Date(`${donnees.finAbonnementLe}T23:59:59Z`).toISOString()
   try {
@@ -229,7 +247,10 @@ async function terminerEssai(p) {
 function ouvrirAbonnement(p) {
   erreur.value = ''
   succes.value = ''
-  modaleAbonnement.value = { pressing: p, formuleId: p.abonnement?.formuleId || formules.value[0]?.id, debutLe: aujourdhui(), finLe: '', notes: '' }
+  const formuleId = formule(p.abonnement?.formuleId)?.actif ? p.abonnement.formuleId : formules.value.find((f) => f.actif)?.id
+  // Frais d'acquisition : 1er abonnement seulement (modifiable : offre de lancement, changement de forfait)
+  const fraisAcquisition = p.abonnement ? 0 : Number(formule(formuleId)?.fraisAcquisition ?? 0)
+  modaleAbonnement.value = { pressing: p, formuleId, fraisAcquisition, debutLe: aujourdhui(), finLe: '', notes: '' }
 }
 
 async function enregistrerAbonnement() {
@@ -421,11 +442,16 @@ const limites = limitesFormule
             <div class="champ">
               <label>Formule *</label>
               <select v-model="modale.formuleId" required>
-                <option v-for="f in formules.filter((x) => x.actif)" :key="f.id" :value="f.id">{{ f.libelle }} — {{ montant(f.prixMensuel) }}/mois ({{ limites(f) }})</option>
+                <option v-for="f in formules.filter((x) => x.actif)" :key="f.id" :value="f.id">{{ f.libelle }} — {{ montant(f.fraisAcquisition) }} + {{ prixAbonnement(f) }}</option>
               </select>
+              <p v-if="formule(modale.formuleId)" class="aide">{{ limites(formule(modale.formuleId)) }}</p>
             </div>
-            <div class="champ"><label>Fin de l'abonnement</label><input v-model="modale.finAbonnementLe" type="date" :min="aujourdhui()" /><p class="aide">Vide = sans échéance.</p></div>
+            <div class="champ">
+              <label>Frais d'acquisition (F CFA) *</label>
+              <input v-model.number="modale.fraisAcquisition" type="number" min="0" step="500" required />
+            </div>
           </div>
+          <div class="champ"><label>Fin de la 1re période</label><input v-model="modale.finAbonnementLe" type="date" :min="aujourdhui()" /><p class="aide">Proposée selon la durée de la formule. Vide = sans échéance.</p></div>
         </template>
 
         <div class="recap">
@@ -468,8 +494,13 @@ const limites = limitesFormule
       <div class="champ">
         <label>Formule *</label>
         <select v-model="modaleAbonnement.formuleId" required>
-          <option v-for="f in formules" :key="f.id" :value="f.id">{{ f.libelle }} — {{ montant(f.prixMensuel) }}/mois</option>
+          <option v-for="f in formules.filter((x) => x.actif || x.id === modaleAbonnement.formuleId)" :key="f.id" :value="f.id">{{ f.libelle }} — {{ prixAbonnement(f) }}</option>
         </select>
+      </div>
+      <div class="champ">
+        <label>Frais d'acquisition (F CFA) *</label>
+        <input v-model.number="modaleAbonnement.fraisAcquisition" type="number" min="0" step="500" required />
+        <p class="aide">{{ modaleAbonnement.pressing.abonnement ? 'Renouvellement : 0, sauf frais de changement de forfait.' : '1er abonnement : frais de la formule.' }}</p>
       </div>
       <div class="grille-2">
         <div class="champ"><label>Début *</label><input v-model="modaleAbonnement.debutLe" type="date" required /></div>

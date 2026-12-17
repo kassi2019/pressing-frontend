@@ -3,7 +3,8 @@
   MISE EN PAGE PRINCIPALE (après connexion)
   =============================================================================
   - Menu latéral : seules les entrées autorisées par les permissions sont
-    affichées (config/menu.js). Sur tablette / smartphone, il s'ouvre avec ☰.
+    affichées (config/menu.js). Sur ordinateur, ☰ le réduit aux icônes (choix
+    mémorisé sur le poste) ; sur tablette / smartphone, ☰ l'ouvre par-dessus.
   - Bandeau : titre de la page, sélecteur d'agence (si plusieurs, cahier E02),
     utilisateur connecté et déconnexion.
   - Bandeau orange si le pressing est suspendu (consultation seule).
@@ -26,6 +27,17 @@ const router = useRouter()
 
 const menuOuvert = ref(false)
 watch(() => route.fullPath, () => { menuOuvert.value = false })
+
+// Menu réduit aux icônes (ordinateur seulement), mémorisé sur le poste
+const CLE_MENU_REDUIT = 'pressing_menu_reduit'
+const menuReduit = ref(localStorage.getItem(CLE_MENU_REDUIT) === '1')
+watch(menuReduit, (v) => localStorage.setItem(CLE_MENU_REDUIT, v ? '1' : '0'))
+const ecranEtroit = window.matchMedia('(max-width: 960px)')
+function basculerMenu() {
+  if (ecranEtroit.matches) menuOuvert.value = !menuOuvert.value
+  else menuReduit.value = !menuReduit.value
+}
+const titreBouton = computed(() => (menuReduit.value ? 'Agrandir le menu' : 'Réduire le menu'))
 
 const utilisateur = computed(() => store.state.auth.utilisateur)
 const pressing = computed(() => utilisateur.value?.pressing)
@@ -78,11 +90,11 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
 </script>
 
 <template>
-  <div class="application" :class="{ 'menu-ouvert': menuOuvert }">
+  <div class="application" :class="{ 'menu-ouvert': menuOuvert, 'menu-reduit': menuReduit }">
     <aside class="lateral">
       <div class="marque">
         <img src="/marque/icone-192.png" alt="" width="40" height="40" />
-        <div>
+        <div class="texte-marque">
           <strong>PRESSING SMART CI</strong>
           <span>{{ pressing ? pressing.nom : 'Administration' }}</span>
         </div>
@@ -91,14 +103,14 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
         <div v-for="s in sections" :key="s.section" class="section">
           <p class="titre-section">{{ s.section }}</p>
           <template v-for="e in s.entrees" :key="e.nom">
-            <button v-if="provisoire" type="button" class="lien verrouille" title="Changez d'abord votre mot de passe" @click="menuVerrouille">
+            <button v-if="provisoire" type="button" class="lien verrouille" :title="`${e.libelle} — changez d'abord votre mot de passe`" @click="menuVerrouille">
               <Icone :nom="e.icone" />
-              <span>{{ e.libelle }}</span>
+              <span class="libelle">{{ e.libelle }}</span>
               <Icone nom="cle" class="cadenas" />
             </button>
-            <router-link v-else :to="{ name: e.nom }" class="lien">
+            <router-link v-else :to="{ name: e.nom }" class="lien" :title="menuReduit ? e.libelle : null">
               <Icone :nom="e.icone" />
-              <span>{{ e.libelle }}</span>
+              <span class="libelle">{{ e.libelle }}</span>
               <small v-if="e.aVenir" class="bientot">bientôt</small>
             </router-link>
           </template>
@@ -109,7 +121,7 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
 
     <div class="principal">
       <header class="bandeau">
-        <button class="btn-icone burger" type="button" title="Menu" @click="menuOuvert = !menuOuvert"><Icone nom="menu" /></button>
+        <button class="btn-icone burger" type="button" :title="titreBouton" :aria-expanded="String(!menuReduit)" @click="basculerMenu"><Icone nom="menu" /></button>
         <h1 class="titre-page">{{ route.meta.titre }}</h1>
 
         <select v-if="agences.length > 1" v-model="agenceId" class="selecteur-agence" title="Agence">
@@ -169,7 +181,6 @@ nav { padding: 0.5rem 0.6rem 1.5rem; }
   display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1.25rem; min-height: 64px;
   background: var(--surface); border-bottom: 1px solid var(--bordure); position: sticky; top: 0; z-index: 20;
 }
-.burger { display: none; }
 .titre-page { margin: 0; font-size: 1.1rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .selecteur-agence { width: auto; max-width: 220px; }
 .utilisateur { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; color: inherit; padding: 0.25rem 0.5rem; border-radius: var(--rayon); }
@@ -180,12 +191,26 @@ nav { padding: 0.5rem 0.6rem 1.5rem; }
 .contenu { padding: 1.5rem; max-width: 1400px; width: 100%; }
 .voile { display: none; }
 
+/* Menu réduit aux icônes (ordinateur) */
+.lateral { transition: width 0.2s; overflow-x: hidden; }
+@media (min-width: 961px) {
+  .menu-reduit .lateral { width: 72px; }
+  .menu-reduit .marque { justify-content: center; padding: 1.1rem 0; }
+  .menu-reduit .texte-marque,
+  .menu-reduit .libelle,
+  .menu-reduit .bientot,
+  .menu-reduit .cadenas { display: none; }
+  .menu-reduit nav { padding: 0.5rem 0.6rem 1.5rem; }
+  .menu-reduit .titre-section { height: 1px; margin: 0.6rem 0.4rem; overflow: hidden; color: transparent; background: rgb(255 255 255 / 0.1); }
+  .menu-reduit .lien { justify-content: center; padding: 0.65rem 0; gap: 0; }
+}
+.texte-marque, .libelle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
 /* Tablette et smartphone : menu escamotable */
 @media (max-width: 960px) {
   .lateral { position: fixed; left: 0; top: 0; z-index: 40; transform: translateX(-100%); transition: transform 0.2s; }
   .menu-ouvert .lateral { transform: none; }
   .menu-ouvert .voile { display: block; position: fixed; inset: 0; z-index: 30; background: rgb(15 23 42 / 0.4); }
-  .burger { display: inline-flex; }
   .infos { display: none; }
   .contenu { padding: 1rem; }
 }
