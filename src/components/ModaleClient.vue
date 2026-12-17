@@ -29,6 +29,8 @@ const f = reactive({
   email: props.client?.email || '',
   adresse: props.client?.adresse || '',
   notes: props.client?.notes || '',
+  /** Consentement : promotions envoyées sur WhatsApp */
+  accepteOffresWhatsapp: !!props.client?.accepteOffresWhatsapp,
 })
 const erreur = ref('')
 const doublon = ref(null)
@@ -91,6 +93,10 @@ async function enregistrer(ignorerDoublon = false) {
         <label for="cl-tel">Téléphone *</label>
         <input id="cl-tel" v-model="f.telephone" required maxlength="30" inputmode="tel" autocomplete="off" placeholder="07 07 12 34 56" />
       </div>
+      <label class="case">
+        <input v-model="f.accepteOffresWhatsapp" type="checkbox" />
+        <span>Accepte de recevoir nos offres sur WhatsApp</span>
+      </label>
       <details :open="!!(f.email || f.adresse || f.notes)">
         <summary>Informations facultatives</summary>
         <div class="champ"><label for="cl-mail">E-mail</label><input id="cl-mail" v-model="f.email" type="email" maxlength="180" /></div>

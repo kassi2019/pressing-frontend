@@ -198,6 +198,8 @@ const prestation = (l) => l.split(' — ').slice(1).join(' — ')
         <tbody>
           <template v-if="document === 'ticket'">
             <tr v-if="Number(c.montantRemise) > 0"><td>Remise</td><td class="d">− {{ montant(c.montantRemise) }}</td></tr>
+            <tr v-if="Number(c.montantPromotion) > 0"><td>{{ c.promotion?.nom || 'Promotion' }}</td><td class="d">− {{ montant(c.montantPromotion) }}</td></tr>
+            <tr v-if="Number(c.montantPoints) > 0"><td>Points fidélité ({{ c.pointsUtilises }})</td><td class="d">− {{ montant(c.montantPoints) }}</td></tr>
             <tr class="total"><td>TOTAL</td><td class="d">{{ montant(c.montantTotal) }}</td></tr>
             <tr><td>{{ Number(c.solde) > 0 ? 'Avance' : 'Payé' }}</td><td class="d">{{ montant(c.montantPaye) }}</td></tr>
             <tr class="reste"><td>RESTE À PAYER</td><td class="d">{{ montant(c.solde) }}</td></tr>

@@ -39,6 +39,8 @@ export const MENU = [
         permissions: ['caisse.encaisser'], composant: () => import('@/modules/caisse/Caisse.vue') },
       { nom: 'retraits', chemin: '/retraits', libelle: 'Retraits', icone: 'retrait', ecran: 'E09',
         permissions: ['retraits.confirmer'], composant: () => import('@/modules/retraits/Retraits.vue') },
+      { nom: 'retraits-du-jour', chemin: '/retraits-du-jour', libelle: 'Retraits du jour', icone: 'calendrier', ecran: '—',
+        permissions: ['notifications.envoyer'], composant: () => import('@/modules/notifications/RetraitsDuJour.vue') },
       { nom: 'livraisons', complet: true, chemin: '/livraisons', libelle: 'Livraisons', icone: 'livraison', ecran: '—',
         permissions: ['livraisons.voir'], aVenir: true },
       { nom: 'reclamations', complet: true, chemin: '/reclamations', libelle: 'Réclamations', icone: 'alerte', ecran: 'E10',
@@ -54,6 +56,8 @@ export const MENU = [
         permissions: ['catalogue.voir'], composant: () => import('@/modules/catalogue/Catalogue.vue') },
       { nom: 'rapports', chemin: '/rapports', libelle: 'Rapports', icone: 'rapport', ecran: 'E13',
         permissions: ['rapports.financiers', 'rapports.caisse'], composant: () => import('@/modules/rapports/Rapports.vue') },
+      { nom: 'promotions', chemin: '/promotions', libelle: 'Promotions et fidélité', icone: 'cadeau', ecran: '—',
+        permissions: ['promotions.gerer'], composant: () => import('@/modules/promotions/PromotionsFidelite.vue') },
     ],
   },
   {

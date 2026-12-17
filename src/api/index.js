@@ -163,3 +163,31 @@ export const apiRapports = {
   /** filtres : { du, au, agenceId?, utilisateurId? } */
   lire: (filtres) => http.get('/rapports', { params: filtres, timeout: 60000 }),
 }
+
+/** Promotions (forfait PREMIUM) */
+export const apiPromotions = {
+  lister: () => http.get('/promotions'),
+  creer: (donnees) => avecMessage(http.brut.post('/promotions', donnees)),
+  modifier: (id, donnees) => avecMessage(http.brut.patch(`/promotions/${id}`, donnees)),
+  /** Clients qui acceptent les offres WhatsApp */
+  destinataires: (id) => http.get(`/promotions/${id}/destinataires`),
+  /** Réception : { agenceId, clientId?, base, lignes: [{ typeVetementId, prestationId, montant }], code? } */
+  applicables: (donnees) => http.post('/promotions/applicables', donnees),
+}
+
+/** Programme de fidélité (points) */
+export const apiFidelite = {
+  regles: () => http.get('/fidelite'),
+  modifierRegles: (donnees) => avecMessage(http.brut.patch('/fidelite', donnees)),
+  pointsClient: (clientId) => http.get(`/fidelite/clients/${clientId}`),
+  ajuster: (clientId, points, motif) => avecMessage(http.brut.post(`/fidelite/clients/${clientId}/ajustement`, { points, motif })),
+}
+
+/** Retraits du jour : prévenir les clients sur WhatsApp */
+export const apiNotifications = {
+  /** filtres : { jour?, enRetard?, agenceId? } */
+  retraits: (filtres) => http.get('/notifications/retraits', { params: filtres }),
+  /** { aPrevenir } : clients à prévenir aujourd'hui (badge du menu) */
+  compteur: (agenceId) => http.get('/notifications/retraits/compteur', { params: { agenceId: agenceId || undefined } }),
+  prevenu: (commandeId) => avecMessage(http.brut.post(`/notifications/commandes/${commandeId}/prevenu`)),
+}

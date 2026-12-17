@@ -26,6 +26,8 @@ export const FONCTIONNALITES = [
   { code: 'TABLEAU_DE_BORD', libelle: 'Statistiques et tableaux de bord' },
   { code: 'RAPPORTS', libelle: 'Suivi des recettes journalières et rapports financiers' },
   { code: 'RECLAMATIONS', libelle: 'Gestion des réclamations' },
+  { code: 'NOTIFICATIONS', libelle: 'Notifications aux clients (WhatsApp)' },
+  { code: 'PROMOTIONS_FIDELITE', libelle: 'Gestion des promotions et de la fidélité' },
   { code: 'LIVRAISONS', libelle: 'Gestion des livraisons' },
 ]
 

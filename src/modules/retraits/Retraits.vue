@@ -21,6 +21,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
 import { apiCommandes, apiRetraits } from '@/api'
+import { messageRemerciement, ouvrirWhatsapp } from '@/utils/whatsapp'
 import { messageErreur } from '@/api/http'
 import { confirmer } from '@/utils/alertes'
 import {
@@ -176,6 +177,10 @@ async function confirmerRetrait() {
   }
 }
 
+/** Remerciement WhatsApp (forfait avec notifications) */
+const peutPrevenir = computed(() => store.getters['auth/aLaPermission']('notifications.envoyer'))
+const remercier = () => ouvrirWhatsapp(commande.value.client.telephone, messageRemerciement(commande.value))
+
 const imprimerRecu = () => router.push({ name: 'impression', params: { id: c.value.id, document: 'retrait', ref: termine.value.retraitId } })
 
 onMounted(chercher)
@@ -240,6 +245,7 @@ onMounted(chercher)
           <p><Icone nom="coche" /> <strong>{{ termine.nb }} vêtement(s) remis.</strong><template v-if="termine.monnaie > 0"> Monnaie à rendre : <strong>{{ montant(termine.monnaie) }}</strong>.</template></p>
           <div class="boutons">
             <button class="btn" type="button" @click="imprimerRecu"><Icone nom="ticket" /> Imprimer le reçu de retrait</button>
+            <button v-if="peutPrevenir && commande?.client?.telephone" class="btn secondaire" type="button" @click="remercier"><Icone nom="message" /> Remercier sur WhatsApp</button>
             <router-link :to="{ name: 'retraits' }" class="btn secondaire">Retrait suivant</router-link>
           </div>
         </div>

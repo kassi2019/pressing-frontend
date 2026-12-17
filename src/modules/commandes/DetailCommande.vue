@@ -173,9 +173,13 @@ async function annuler() {
           <div><dt>Vêtements</dt><dd>{{ montant(c.sousTotal) }}</dd></div>
           <div v-for="s in c.supplements" :key="s.id" class="doux"><dt>{{ s.libelle }}</dt><dd>+ {{ montant(s.montant) }}</dd></div>
           <div v-if="Number(c.montantRemise) > 0" class="doux"><dt>Remise <small>({{ c.motifRemise }})</small></dt><dd>− {{ montant(c.montantRemise) }}</dd></div>
+          <div v-if="Number(c.montantPromotion) > 0" class="doux"><dt>Promotion <small>({{ c.promotion?.nom }})</small></dt><dd>− {{ montant(c.montantPromotion) }}</dd></div>
+          <div v-if="Number(c.montantPoints) > 0" class="doux"><dt>{{ c.pointsUtilises }} points de fidélité</dt><dd>− {{ montant(c.montantPoints) }}</dd></div>
           <div class="total"><dt>Total</dt><dd>{{ montant(c.montantTotal) }}</dd></div>
           <div><dt>Payé</dt><dd>{{ montant(c.montantPaye) }}</dd></div>
           <div class="reste" :class="{ solde: Number(c.solde) <= 0 }"><dt>Reste à payer</dt><dd>{{ montant(c.solde) }}</dd></div>
+          <div v-if="c.pointsGagnes > 0" class="doux"><dt>Points gagnés</dt><dd>+ {{ c.pointsGagnes }}</dd></div>
+          <div v-if="c.clientPrevenuLe" class="doux"><dt>Client prévenu (WhatsApp)</dt><dd>{{ dateHeure(c.clientPrevenuLe) }}</dd></div>
         </dl>
         <div class="titre-paiements">
           <h3>Paiements</h3>

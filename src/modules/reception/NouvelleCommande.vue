@@ -6,7 +6,9 @@
   2. Agence, priorité normale / express, date prévue de retrait.
   3. Catalogue visuel : un clic sur le vêtement, un clic sur la prestation.
      Le prix vient du tarif en vigueur ; le serveur recalcule tout.
-  4. Récapitulatif : suppléments, remise (avec motif), avance, reste à payer.
+  4. Récapitulatif : suppléments, remise (avec motif), promotion proposée
+     automatiquement ou par code, points de fidélité (cumulables), avance,
+     reste à payer.
   5. « Valider et imprimer le ticket » → impression du ticket 80 mm ; une fois
      l'impression confirmée, retour direct à ce formulaire (client suivant).
      Pas d'étiquettes par vêtement.
@@ -17,7 +19,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useRouter } from 'vue-router'
-import { apiCatalogue, apiClients, apiCommandes } from '@/api'
+import { apiCatalogue, apiClients, apiCommandes, apiFidelite, apiPromotions } from '@/api'
 import { messageErreur } from '@/api/http'
 import { confirmer } from '@/utils/alertes'
 import { dateSaisieVersIso, dateVersSaisie, LIBELLES_MOYEN, montant, telephone } from '@/utils/format'
@@ -37,11 +39,22 @@ const catalogue = ref(null)
 const erreurChargement = ref('')
 const agences = computed(() => store.getters['auth/agences'])
 
+/** Forfait du pressing : promotions et fidélité incluses ? (null = pas de restriction) */
+const forfaitPromos = computed(() => {
+  const incluses = store.state.auth.utilisateur?.fonctionnalites
+  return !incluses || incluses.includes('PROMOTIONS_FIDELITE')
+})
+/** Règles du programme de fidélité ({ disponible, valeur d'un point, seuil… }) */
+const fidelite = ref(null)
+
 onMounted(async () => {
   try {
     catalogue.value = await apiCatalogue.lire()
   } catch (e) {
     erreurChargement.value = messageErreur(e)
+  }
+  if (forfaitPromos.value) {
+    try { fidelite.value = await apiFidelite.regles() } catch { fidelite.value = null }
   }
 })
 
@@ -67,6 +80,9 @@ const f = reactive({
   moyen: 'ESPECES',
   reference: '',
   observations: '',
+  promotionId: null,
+  codePromo: '',
+  pointsUtilises: 0,
 })
 let cleIdempotence = nouvelleCle()
 const enCours = ref(false)
@@ -161,7 +177,71 @@ const supplementsChoisis = computed(() => (catalogue.value?.supplements || [])
   .filter((s) => f.supplementIds.includes(s.id))
   .map((s) => ({ ...s, montant: s.type === 'POURCENTAGE' ? arrondir((sousTotal.value * Number(s.valeur)) / 100) : Number(s.valeur) })))
 const totalSupplements = computed(() => arrondir(supplementsChoisis.value.reduce((s, x) => s + x.montant, 0)))
-const total = computed(() => Math.max(0, arrondir(sousTotal.value + totalSupplements.value - (Number(f.remise) || 0))))
+/** Montant après suppléments et remise manuelle : base des promotions */
+const baseApresRemise = computed(() => Math.max(0, arrondir(sousTotal.value + totalSupplements.value - (Number(f.remise) || 0))))
+
+// --- Promotions (le serveur recalcule et contrôle à la validation) ---
+const promotions = ref([])
+const codeApplique = ref('')
+const promotionChoisieAMain = ref(false)
+let minuteriePromos = null
+const promotion = computed(() => promotions.value.find((p) => p.id === f.promotionId) || null)
+const montantPromotion = computed(() => promotion.value?.montant ?? 0)
+
+async function chargerPromotions() {
+  if (!forfaitPromos.value || !f.agenceId || f.lignes.length === 0 || baseApresRemise.value <= 0) {
+    promotions.value = []
+    f.promotionId = null
+    return
+  }
+  try {
+    promotions.value = await apiPromotions.applicables({
+      agenceId: f.agenceId,
+      clientId: f.client?.id,
+      base: baseApresRemise.value,
+      code: codeApplique.value || undefined,
+      lignes: f.lignes.map((l) => ({
+        typeVetementId: l.typeVetementId, prestationId: l.prestationId,
+        montant: (Number(l.prixUnitaire) || 0) * (Number(l.quantite) || 0),
+      })),
+    })
+  } catch {
+    promotions.value = []
+  }
+  // La plus avantageuse est proposée, sauf si l'employé a choisi lui-même
+  if (!promotionChoisieAMain.value || !promotions.value.some((p) => p.id === f.promotionId)) {
+    f.promotionId = promotions.value[0]?.id ?? null
+    promotionChoisieAMain.value = false
+  }
+}
+watch(
+  () => [f.agenceId, f.client?.id, baseApresRemise.value, f.lignes.map((l) => `${l.typeVetementId}:${l.prestationId}:${l.quantite}:${l.prixUnitaire}`).join('|'), codeApplique.value],
+  () => { clearTimeout(minuteriePromos); minuteriePromos = setTimeout(chargerPromotions, 400) },
+)
+function choisirPromotion(id) {
+  f.promotionId = id
+  promotionChoisieAMain.value = true
+}
+function appliquerCode() {
+  codeApplique.value = f.codePromo.trim().toUpperCase()
+}
+/** Code saisi mais aucune promotion avec ce code dans la liste */
+const codeRefuse = computed(() => !!codeApplique.value && !promotions.value.some((p) => p.code === codeApplique.value))
+
+// --- Points de fidélité ---
+const valeurPoint = computed(() => Number(fidelite.value?.fideliteValeurPoint || 0))
+const fideliteUtilisable = computed(() => !!fidelite.value?.disponible && !!f.client && valeurPoint.value > 0
+  && (f.client.soldePoints || 0) >= (fidelite.value.fideliteSeuilPoints || 0) && (f.client.soldePoints || 0) > 0)
+const pointsMax = computed(() => {
+  if (!fideliteUtilisable.value) return 0
+  const resteAPayer = Math.max(0, baseApresRemise.value - montantPromotion.value)
+  return Math.min(f.client.soldePoints, Math.floor(resteAPayer / valeurPoint.value))
+})
+const montantPoints = computed(() => arrondir((Number(f.pointsUtilises) || 0) * valeurPoint.value))
+watch(pointsMax, (max) => { if (Number(f.pointsUtilises) > max) f.pointsUtilises = max })
+watch(() => f.client?.id, () => { f.pointsUtilises = 0 })
+
+const total = computed(() => Math.max(0, arrondir(baseApresRemise.value - montantPromotion.value - montantPoints.value)))
 const reste = computed(() => arrondir(total.value - (Number(f.avance) || 0)))
 
 function payerTout() { f.avance = total.value }
@@ -195,6 +275,9 @@ const manque = computed(() => {
   if (f.lignes.length === 0) return 'Ajoutez au moins un vêtement'
   if (f.lignes.some((l) => l.libre && (!l.libelle.trim() || l.prixUnitaire === null || l.prixUnitaire === ''))) return "Complétez le nom et le prix de l'article hors catalogue"
   if (Number(f.remise) > 0 && !f.motifRemise.trim()) return 'Indiquez le motif de la remise'
+  const pts = Number(f.pointsUtilises) || 0
+  if (pts > 0 && pts < (fidelite.value?.fideliteSeuilPoints || 0)) return `Les points s'utilisent à partir de ${fidelite.value.fideliteSeuilPoints}`
+  if (pts > pointsMax.value) return `Au plus ${pointsMax.value} points pour cette commande`
   if (Number(f.avance) > total.value) return "L'avance dépasse le total"
   return ''
 })
@@ -223,6 +306,9 @@ async function valider() {
     supplementIds: f.supplementIds,
     remise: Number(f.remise) || 0,
     motifRemise: f.motifRemise.trim() || undefined,
+    promotionId: f.promotionId || undefined,
+    codePromo: promotion.value?.code || undefined,
+    pointsUtilises: Number(f.pointsUtilises) > 0 ? Number(f.pointsUtilises) : undefined,
     avance: Number(f.avance) > 0 ? { montant: Number(f.avance), moyen: f.moyen, reference: f.reference.trim() || undefined } : undefined,
   }
   try {
@@ -244,7 +330,10 @@ async function toutEffacer() {
   Object.assign(f, {
     client: null, priorite: 'NORMAL', dateModifiee: false, lignes: [], supplementIds: [],
     remise: 0, motifRemise: '', avance: 0, moyen: 'ESPECES', reference: '', observations: '',
+    promotionId: null, codePromo: '', pointsUtilises: 0,
   })
+  codeApplique.value = ''
+  promotionChoisieAMain.value = false
   f.dateRetrait = dateProposee.value
   typeChoisi.value = null
   erreur.value = ''
@@ -274,6 +363,7 @@ async function toutEffacer() {
             <strong>{{ f.client.nomComplet }}</strong>
             <span class="doux">{{ telephone(f.client.telephone) }}
               <template v-if="f.client.soldeDu > 0"> · <span class="badge orange">Reste dû {{ montant(f.client.soldeDu) }}</span></template>
+              <template v-if="fidelite?.disponible"> · <span class="badge">{{ f.client.soldePoints || 0 }} points</span></template>
             </span>
           </div>
           <button class="btn secondaire petit" type="button" @click="f.client = null">Changer</button>
@@ -292,6 +382,7 @@ async function toutEffacer() {
                 <span>{{ telephone(c.telephone) }}</span>
                 <span class="doux">{{ c.nbCommandes }} commande(s)</span>
                 <span v-if="c.soldeDu > 0" class="badge orange">Reste dû {{ montant(c.soldeDu) }}</span>
+                <span v-if="fidelite?.disponible && c.soldePoints > 0" class="badge">{{ c.soldePoints }} points</span>
               </button>
             </li>
           </ul>
@@ -419,9 +510,45 @@ async function toutEffacer() {
         </div>
       </div>
 
+      <!-- Promotions applicables (une au plus) et code promo -->
+      <fieldset v-if="forfaitPromos && f.lignes.length" class="supplements">
+        <legend>Promotion</legend>
+        <template v-if="promotions.length">
+          <label v-for="p in promotions" :key="p.id" class="case">
+            <input type="radio" name="promotion" :checked="f.promotionId === p.id" @change="choisirPromotion(p.id)" />
+            <span>{{ p.nom }} <span class="doux">(− {{ montant(p.montant) }})</span></span>
+          </label>
+          <label class="case">
+            <input type="radio" name="promotion" :checked="!f.promotionId" @change="choisirPromotion(null)" />
+            <span class="doux">Ne pas appliquer de promotion</span>
+          </label>
+        </template>
+        <p v-else class="doux sans-promo">Aucune promotion applicable.</p>
+        <div class="code-promo">
+          <input v-model="f.codePromo" maxlength="30" placeholder="Code promo" aria-label="Code promo" style="text-transform: uppercase"
+                 @keydown.enter.prevent="appliquerCode" />
+          <button class="btn secondaire petit" type="button" :disabled="!f.codePromo.trim()" @click="appliquerCode">Appliquer</button>
+        </div>
+        <p v-if="codeRefuse" class="aide alerte-code">Code inconnu, expiré ou non valable pour cette commande.</p>
+      </fieldset>
+
+      <!-- Points de fidélité -->
+      <div v-if="fideliteUtilisable" class="champ">
+        <label for="points">Points utilisés <span class="doux">(solde {{ f.client.soldePoints }} · 1 point = {{ montant(valeurPoint) }})</span></label>
+        <div class="code-promo">
+          <input id="points" v-model.number="f.pointsUtilises" type="number" min="0" :max="pointsMax" step="1" />
+          <button class="btn secondaire petit" type="button" :disabled="!pointsMax" @click="f.pointsUtilises = pointsMax">Max ({{ pointsMax }})</button>
+        </div>
+      </div>
+      <p v-else-if="fidelite?.disponible && f.client && (f.client.soldePoints || 0) > 0" class="aide">
+        {{ f.client.soldePoints }} points : utilisables à partir de {{ fidelite.fideliteSeuilPoints }}.
+      </p>
+
       <dl class="montants">
         <div v-for="s in supplementsChoisis" :key="s.id" class="doux"><dt>{{ s.nom }}</dt><dd>+ {{ montant(s.montant) }}</dd></div>
         <div v-if="Number(f.remise) > 0" class="doux"><dt>Remise</dt><dd>− {{ montant(f.remise) }}</dd></div>
+        <div v-if="promotion" class="doux"><dt>{{ promotion.nom }}</dt><dd>− {{ montant(montantPromotion) }}</dd></div>
+        <div v-if="montantPoints > 0" class="doux"><dt>{{ f.pointsUtilises }} points</dt><dd>− {{ montant(montantPoints) }}</dd></div>
         <div class="total"><dt>Total</dt><dd>{{ montant(total) }}</dd></div>
       </dl>
 
@@ -537,6 +664,10 @@ async function toutEffacer() {
 .montants .reste.solde { color: var(--succes); background: var(--succes-clair); }
 .supplements { border: none; padding: 0; margin: 0 0 0.75rem; }
 .supplements legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.4rem; padding: 0; }
+.code-promo { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.4rem; }
+.code-promo input { flex: 1; min-width: 0; }
+.sans-promo { margin: 0 0 0.2rem; font-size: 0.9rem; }
+.alerte-code { color: var(--alerte); margin: 0.3rem 0 0; }
 .grille-remise, .grille-avance { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.75rem; }
 .grille-avance { margin-top: 0.25rem; }
 .recap > .lien { display: block; margin: -0.4rem 0 0.9rem; font-size: 0.9rem; }

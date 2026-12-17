@@ -12,11 +12,12 @@
   =============================================================================
 -->
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
 import { libelleEntree, MENU } from '@/config/menu'
 import Icone from '@/components/Icone.vue'
+import { apiNotifications } from '@/api'
 import AvatarUtilisateur from '@/components/AvatarUtilisateur.vue'
 import { date } from '@/utils/format'
 import { joursRestantsEssai } from '@/utils/essai'
@@ -80,6 +81,32 @@ const agenceId = computed({
   set: (v) => store.commit('auth/choisirAgence', v || null),
 })
 
+// Badge « Retraits du jour » : clients à prévenir aujourd'hui (agence choisie).
+// Relu au changement de page ou d'agence, toutes les 2 minutes, et dès que
+// l'écran Retraits du jour note un client prévenu (événement « retraits-maj »).
+const badges = ref({})
+const retraitsVisible = computed(() => sections.value.some((s) => s.entrees.some((e) => e.nom === 'retraits-du-jour')))
+async function chargerBadges() {
+  if (!retraitsVisible.value || provisoire.value) { badges.value = {}; return }
+  try {
+    const { aPrevenir } = await apiNotifications.compteur(store.state.auth.agenceId)
+    badges.value = { 'retraits-du-jour': aPrevenir }
+  } catch {
+    // Badge indicatif : une erreur ne doit pas gêner la navigation
+  }
+}
+watch([() => route.name, () => store.state.auth.agenceId, retraitsVisible], chargerBadges)
+let minuterie = null
+onMounted(() => {
+  chargerBadges()
+  minuterie = setInterval(chargerBadges, 2 * 60 * 1000)
+  window.addEventListener('retraits-maj', chargerBadges)
+})
+onUnmounted(() => {
+  clearInterval(minuterie)
+  window.removeEventListener('retraits-maj', chargerBadges)
+})
+
 async function deconnexion() {
   await store.dispatch('auth/deconnexion')
   router.push({ name: 'connexion' })
@@ -112,6 +139,8 @@ onMounted(() => store.dispatch('auth/rafraichirProfil').catch(() => {}))
               <Icone :nom="e.icone" />
               <span class="libelle">{{ e.libelle }}</span>
               <small v-if="e.aVenir" class="bientot">bientôt</small>
+              <span v-else-if="badges[e.nom] != null" class="pastille" :class="{ vide: badges[e.nom] === 0 }"
+                :title="badges[e.nom] === 0 ? 'Aucun client à prévenir aujourd’hui' : `${badges[e.nom]} client(s) à prévenir aujourd’hui`">{{ badges[e.nom] > 99 ? '99+' : badges[e.nom] }}</span>
             </router-link>
           </template>
         </div>
@@ -174,6 +203,12 @@ nav { padding: 0.5rem 0.6rem 1.5rem; }
 .lien.router-link-active { background: var(--primaire); color: #fff; }
 .lien.verrouille { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; opacity: 0.55; }
 .lien.verrouille .cadenas { margin-left: auto; width: 15px; height: 15px; }
+.lien { position: relative; }
+.pastille {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 20px; text-align: center;
+}
+.pastille.vide { background: #475569; color: #e2e8f0; }
 .bientot { margin-left: auto; font-size: 0.68rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: rgb(255 255 255 / 0.1); color: #94a3b8; }
 
 .principal { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -203,6 +238,8 @@ nav { padding: 0.5rem 0.6rem 1.5rem; }
   .menu-reduit nav { padding: 0.5rem 0.6rem 1.5rem; }
   .menu-reduit .titre-section { height: 1px; margin: 0.6rem 0.4rem; overflow: hidden; color: transparent; background: rgb(255 255 255 / 0.1); }
   .menu-reduit .lien { justify-content: center; padding: 0.65rem 0; gap: 0; }
+  /* Menu réduit : la pastille se pose sur le coin de l'icône */
+  .menu-reduit .pastille { position: absolute; top: 3px; right: 6px; min-width: 17px; height: 17px; line-height: 17px; padding: 0 4px; font-size: 0.65rem; }
 }
 .texte-marque, .libelle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 

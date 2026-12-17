@@ -120,6 +120,8 @@ export function lignesTicketDepot(d, L = 48) {
   for (const g of groupes.values()) lignes.push(...deux(`${g.quantite} x ${g.libelle}`, m(g.montant)))
   for (const s of c.supplements || []) lignes.push(...deux(s.libelle, m(s.montant)))
   if (Number(c.montantRemise) > 0) lignes.push(...deux('Remise', `-${m(c.montantRemise)}`))
+  if (Number(c.montantPromotion) > 0) lignes.push(...deux(c.promotion?.nom || 'Promotion', `-${m(c.montantPromotion)}`))
+  if (Number(c.montantPoints) > 0) lignes.push(...deux(`Points fidélité (${c.pointsUtilises})`, `-${m(c.montantPoints)}`))
   lignes.push(trait())
 
   lignes.push(...deux('TOTAL', m(c.montantTotal), { gras: true }))
@@ -127,6 +129,9 @@ export function lignesTicketDepot(d, L = 48) {
   lignes.push(...deux('RESTE', m(c.solde), { gras: true }))
   const moyens = [...new Set((c.paiements || []).filter((p) => p.statut === 'CONFIRME').map((p) => LIBELLES_MOYEN[p.moyen] || p.moyen))]
   if (moyens.length) lignes.push(...gauche(`Paiement : ${moyens.join(', ')}`))
+  if (c.pointsGagnes > 0 || c.client?.soldePoints > 0) {
+    lignes.push(...gauche(`Points fidélité${c.pointsGagnes > 0 ? ` : +${c.pointsGagnes}` : ''} - solde ${c.client.soldePoints}`))
+  }
   lignes.push(trait())
 
   lignes.push(...centre('Scanner le QR pour identifier la commande auprès du pressing.'))

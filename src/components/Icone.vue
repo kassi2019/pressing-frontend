@@ -37,6 +37,9 @@ const TRACES = {
   imprimante: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z',
   pause: 'M10 4H6v16h4zM18 4h-4v16h4z',
   chantier: 'M2 20h20M5 20V8h14v12M9 12h6M9 16h6M12 4v4',
+  calendrier: 'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01',
+  cadeau: 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8S10.5 3 8 3a2.5 2.5 0 000 5M12 8s1.5-5 4-5a2.5 2.5 0 010 5',
+  message: 'M21 12a8 8 0 01-11.8 7L3 21l2-6A8 8 0 1121 12z',
 }
 </script>
 

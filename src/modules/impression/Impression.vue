@@ -357,6 +357,14 @@ const allerA = (destination) => router.push(destination)
             <td>Remise</td>
             <td class="d">− {{ montant(commande.montantRemise) }}</td>
           </tr>
+          <tr v-if="Number(commande.montantPromotion) > 0">
+            <td>{{ commande.promotion?.nom || 'Promotion' }}</td>
+            <td class="d">− {{ montant(commande.montantPromotion) }}</td>
+          </tr>
+          <tr v-if="Number(commande.montantPoints) > 0">
+            <td>Points fidélité ({{ commande.pointsUtilises }})</td>
+            <td class="d">− {{ montant(commande.montantPoints) }}</td>
+          </tr>
         </tbody>
       </table>
       <hr />
@@ -368,6 +376,9 @@ const allerA = (destination) => router.push(destination)
         </tbody>
       </table>
       <p v-if="moyens">Paiement : {{ moyens }}</p>
+      <p v-if="commande.pointsGagnes > 0 || commande.client?.soldePoints > 0">
+        Points fidélité<template v-if="commande.pointsGagnes > 0"> : +{{ commande.pointsGagnes }}</template> · solde {{ commande.client.soldePoints }}
+      </p>
       <hr />
       <p class="centre">Scanner le QR pour identifier<br />la commande auprès du pressing.</p>
       <img v-if="images[commande.jeton]" :src="images[commande.jeton]" alt="QR Code de la commande" class="qr" />
